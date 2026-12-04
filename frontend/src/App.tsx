@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
+import AccountMenu from './components/AccountMenu'
 import ComparisonTable from './components/ComparisonTable'
 import Bar from './components/Bar'
 import Collapsible from './components/Collapsible'
@@ -284,6 +285,7 @@ function App() {
           <img className="app-tagline-troll" src={trollFace} alt="" data-testid="troll-face" />
         </div>
         <div className="app-versions">
+          <AccountMenu />
           <span className="app-version">Frontend: v{VERSION}</span>
           <span className="app-version">Backend: {backendVersion ? `v${backendVersion}` : 'loading...'}</span>
         </div>

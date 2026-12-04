@@ -416,6 +416,43 @@ pre {
   font-size: 0.8rem;
 }
 
+/* Optional Steam sign-in, above the versions */
+.account-menu {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.account-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.account-signout {
+  background: var(--surface-2);
+  color: var(--text-soft);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.account-signout:hover {
+  background: var(--surface-4);
+}
+
+.account-error {
+  flex-basis: 100%;
+  text-align: right;
+  color: var(--error-text);
+  font-size: 0.8rem;
+}
+
 /* Team name and logo in the Team Comparison header */
 .team-header {
   display: flex;

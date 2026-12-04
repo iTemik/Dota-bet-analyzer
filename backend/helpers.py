@@ -33,6 +33,7 @@ class Errors:
         "FAILED_TO_READ_PREDICTIONS", "Failed to read predictions from database"
     )
     FAILED_TO_READ_SNAPSHOTS = ErrorDefinition("FAILED_TO_READ_SNAPSHOTS", "Failed to read snapshots from database")
+    FAILED_TO_READ_USER = ErrorDefinition("FAILED_TO_READ_USER", "Failed to read the signed-in user")
     FAILED_TO_STORE_PREDICTION = ErrorDefinition("FAILED_TO_STORE_PREDICTION", "Failed to store prediction to database")
     FAILED_TO_STORE_SNAPSHOT = ErrorDefinition("FAILED_TO_STORE_SNAPSHOT", "Failed to store snapshot to database")
     FAILED_TO_QUEUE_JOB = ErrorDefinition("FAILED_TO_QUEUE_JOB", "Failed to queue the job (is Redis running?)")

@@ -296,3 +296,17 @@ export interface Meta {
   pub_matches: number
   heroes: MetaHero[]
 }
+
+// GET /api/auth/me and POST /api/auth/logout: the optional Steam sign-in
+export interface AuthUser {
+  user_id: number
+  steam_id: string // SteamID64 as a string (17 digits do not fit a JS number)
+  account_id: number // Dota account id (OpenDota player id)
+  name: string | null // OpenDota profile name, null when unknown
+  avatar: string | null // avatar image URL, null when unknown
+}
+
+export interface AuthState {
+  signed_in: boolean
+  user: AuthUser | null
+}

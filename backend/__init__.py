@@ -55,7 +55,6 @@ def _configure_app(app, test_config=None):
 
     # Default configuration
     app.config.from_mapping(
-        SECRET_KEY="dev",
         # OpenAPI/Swagger configuration
         API_TITLE="Dota Bet Analyzer API",
         API_VERSION=__version__,

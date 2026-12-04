@@ -27,7 +27,8 @@ cd frontend && npx vitest run              # frontend only
 - Reports: `test-results/backend/junit.xml`, `test-results/frontend/junit.xml`
 - No Redis needed (fakeredis); every test gets temporary databases (`tests/conftest.py` fixtures `app`, `client`)
 - Tests never hit the network: a real HTTP request fails the test, and only `backend/opendota.py`,
-  `backend/matches.py` and `backend/bookmakers.py` may import `requests` (`tests/test_network_guard.py`)
+  `backend/matches.py`, `backend/bookmakers.py` and `backend/steam.py` may import `requests`
+  (`tests/test_network_guard.py`)
 - Frontend tests sit next to each component; see [frontend/TEST_GUIDE.md](../frontend/TEST_GUIDE.md)
 
 ## Code quality
