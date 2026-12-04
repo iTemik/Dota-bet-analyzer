@@ -55,11 +55,11 @@ function AccountMenu() {
           {user.avatar && <img className="account-avatar" src={user.avatar} alt="" />}
           <a
             className="account-name"
-            href={`https://www.opendota.com/players/${user.account_id}`}
+            href={user.profile_url}
             target="_blank"
             rel="noreferrer"
           >
-            {user.name || `ID ${user.account_id}`}
+            {user.name || 'OpenDota profile'}
           </a>
           <button type="button" className="account-signout" onClick={signOut}>
             Sign out

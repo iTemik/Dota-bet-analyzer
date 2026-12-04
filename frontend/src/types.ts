@@ -301,7 +301,7 @@ export interface Meta {
 export interface AuthUser {
   user_id: number
   steam_id: string // SteamID64 as a string (17 digits do not fit a JS number)
-  account_id: number // Dota account id (OpenDota player id)
+  profile_url: string // the user's OpenDota profile page
   name: string | null // OpenDota profile name, null when unknown
   avatar: string | null // avatar image URL, null when unknown
 }

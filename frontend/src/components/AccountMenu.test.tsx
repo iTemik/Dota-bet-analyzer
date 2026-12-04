@@ -10,7 +10,7 @@ const SIGNED_IN: AuthState = {
   user: {
     user_id: 1,
     steam_id: '76561197960287930',
-    account_id: 22202,
+    profile_url: 'https://www.opendota.com/players/22202',
     name: 'Someone',
     avatar: 'https://avatars.example/a.jpg',
   },
@@ -55,10 +55,10 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('link', { name: 'Sign in with Steam' })).not.toBeInTheDocument()
   })
 
-  it('shows the account id when the user has no name', async () => {
+  it('shows "OpenDota profile" when the user has no name', async () => {
     mockFetch({ signed_in: true, user: { ...SIGNED_IN.user!, name: null, avatar: null } })
     render(<AccountMenu />)
-    expect(await screen.findByRole('link', { name: 'ID 22202' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'OpenDota profile' })).toBeInTheDocument()
   })
 
   it('signs out', async () => {

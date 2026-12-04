@@ -113,7 +113,7 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 - `GET /auth/steam/login` redirects to Steam; `GET /auth/steam/callback` confirms Steam's answer with Steam (one
   request, each answer usable once), creates the user on the first sign-in and redirects to the app
   (`?signin=failed` on failure, shown under the menu)
-- `GET /auth/me`: signed-in user (SteamID64 as a string, Dota account id, OpenDota name and avatar cached a day);
+- `GET /auth/me`: signed-in user (SteamID64 as a string, OpenDota profile URL, name and avatar cached a day);
   `POST /auth/logout`
 - The user id lives in Flask's signed session cookie (HttpOnly, SameSite=Lax, 1 year, Secure when `PUBLIC_URL` is
   https). Env: `SECRET_KEY` (set a long random value on a server), `PUBLIC_URL` (default `http://localhost:5173`)

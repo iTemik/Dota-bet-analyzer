@@ -16,6 +16,7 @@ from backend.steam import SteamSignInError, account_id, login_url, verify
 logger = setup_logging(__name__)
 
 CALLBACK_PATH = "/api/auth/steam/callback"
+OPENDOTA_PLAYERS_URL = "https://www.opendota.com/players"
 
 bp = ApiBlueprint("Auth", __name__, description="Optional sign-in with Steam")
 
@@ -78,7 +79,7 @@ def get_me() -> tuple[Response, int]:
         "user": {
             "user_id": user["user_id"],
             "steam_id": str(steam_id),
-            "account_id": account_id(steam_id),
+            "profile_url": f"{OPENDOTA_PLAYERS_URL}/{account_id(steam_id)}",
             **get_profile(steam_id),
         },
     }

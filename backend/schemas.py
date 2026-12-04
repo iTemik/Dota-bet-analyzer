@@ -919,7 +919,7 @@ class AuthUserSchema(Schema):
     steam_id = fields.Str(
         required=True, metadata={"description": "SteamID64 as a string (17 digits do not fit a JS number)"}
     )
-    account_id = fields.Int(required=True, metadata={"description": "Dota account id (OpenDota player id)"})
+    profile_url = fields.Str(required=True, metadata={"description": "The user's OpenDota profile page"})
     name = fields.Str(allow_none=True, metadata={"description": "OpenDota profile name; null when unknown"})
     avatar = fields.Str(allow_none=True, metadata={"description": "Avatar image URL; null when unknown"})
 

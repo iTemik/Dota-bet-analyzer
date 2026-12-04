@@ -174,7 +174,7 @@ def test_callback_signs_in_and_me_returns_the_user(client, no_profile):
     me = client.get("/api/auth/me").get_json()
     assert me["signed_in"] is True
     assert me["user"]["steam_id"] == str(STEAM_ID)
-    assert me["user"]["account_id"] == ACCOUNT_ID
+    assert me["user"]["profile_url"] == f"https://www.opendota.com/players/{ACCOUNT_ID}"
     assert me["user"]["name"] is None
     no_profile.assert_called_with(STEAM_ID)
 
