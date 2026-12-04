@@ -580,9 +580,6 @@ def get_team_matches_summary(matches_by_player: list[list[MatchStats]]) -> Match
     rating_wins = 0
     tournament_wins = 0
 
-    # TODO: exclude coaches and strange players from the statistics calculation.
-    # These players should not impact on average matches.
-
     # Iterate through all players' matches and categorize them
     for player_matches in matches_by_player:
         player_match_count = len(player_matches)
