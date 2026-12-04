@@ -7,6 +7,8 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev")
     # Address the browser opens the app at (Vite in development); Steam sign-in returns there
     PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:5173").rstrip("/")
+    # Steam account (SteamID64) that takes the predictions saved before users existed; unset = they stay shared
+    OWNER_STEAM_ID = os.getenv("OWNER_STEAM_ID") or None
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = PUBLIC_URL.startswith("https://")
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)

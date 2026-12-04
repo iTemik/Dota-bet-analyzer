@@ -77,6 +77,11 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   loss = stake, net = won profit minus lost stakes; amounts are a simulation, not real money
 - "Recommended bet" column: the same stake on the team our score favours (scored again from the snapshots with the
   current weights); the Bet column tags your bet "Better"/"Worse"
+- Private per browser: the first save without a sign-in creates a guest user for this browser (session cookie); every
+  list, read, edit, review, delete and head-to-head only sees the browser's own predictions (others answer 404).
+  Signing in with Steam moves the guest's predictions to the Steam account, so they show on any device. Predictions
+  saved before users existed stay visible to everyone until `OWNER_STEAM_ID` is set; that Steam account takes them on
+  sign-in. Signed out, the Predictions tab says "Predictions are saved in this browser only"
 - Detail (`#predictions/<id>`): the saved tables, Head-to-head (matches before the prediction tagged, a "Prediction
   saved" row between), score, Add/Edit review, Edit, Delete
 
@@ -109,14 +114,15 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   `?full=true` for `teams`). See [architecture](architecture.md#cache-jobs)
 
 ### Steam sign-in (`/auth`, optional)
-- "Sign in with Steam" in the header (Steam OpenID, no Steam API key); nothing in the app needs it yet
+- "Sign in with Steam" in the header (Steam OpenID, no Steam API key), optional; it keeps predictions on any device
 - `GET /auth/steam/login` redirects to Steam; `GET /auth/steam/callback` confirms Steam's answer with Steam (one
   request, each answer usable once), creates the user on the first sign-in and redirects to the app
   (`?signin=failed` on failure, shown under the menu)
 - `GET /auth/me`: signed-in user (SteamID64 as a string, OpenDota profile URL, name and avatar cached a day);
   `POST /auth/logout`
 - The user id lives in Flask's signed session cookie (HttpOnly, SameSite=Lax, 1 year, Secure when `PUBLIC_URL` is
-  https). Env: `SECRET_KEY` (set a long random value on a server), `PUBLIC_URL` (default `http://localhost:5173`)
+  https). Env: `SECRET_KEY` (set a long random value on a server; the app refuses to start on https with "dev"),
+  `PUBLIC_URL` (default `http://localhost:5173`), `OWNER_STEAM_ID` (see Prediction log)
 
 ### Tabs
 Compare, Predictions, Meta and Score weights, kept in the URL hash (`#compare`, `#predictions`, `#meta`, `#weights`).

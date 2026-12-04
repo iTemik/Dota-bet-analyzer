@@ -61,7 +61,7 @@ def steam_callback() -> Response:
 @bp.response(200, AuthStateSchema)
 @bp.error_response(500, Errors.FAILED_TO_READ_USER, "Database error")
 def get_me() -> tuple[Response, int]:
-    """The signed-in user of this browser, or `signed_in: false`.
+    """The signed-in user of this browser, or `signed_in: false` (also for a guest browser that only saved predictions).
 
     Name and avatar come from the user's public OpenDota profile (one request on the first call, then cached for a
     day); they are null when OpenDota has none.
@@ -71,7 +71,7 @@ def get_me() -> tuple[Response, int]:
     except Exception as e:
         logger.error(f"Error reading the signed-in user: {e}")
         return api_error(500, Errors.FAILED_TO_READ_USER, e)
-    if user is None:
+    if user is None or user["steam_id"] is None:
         return jsonify({"signed_in": False, "user": None}), 200
     steam_id = int(user["steam_id"])
     body = {

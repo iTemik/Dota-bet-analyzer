@@ -2,6 +2,8 @@
 
 Odds, series format, bet, stake and comment can be edited after saving, and so can the review (maps won by each team
 and a review note). The snapshots stay as saved. Whether the bet won is computed from the stored values, not stored.
+Each prediction belongs to the user of the browser that saved it (a guest or a Steam user, see backend.auth); every
+read, edit and delete only sees the browser's own predictions, others answer as not found.
 """
 
 import json
@@ -9,6 +11,7 @@ import sqlite3
 import time
 from typing import Any, Optional
 
+from backend.auth import ensure_user_id, visible_predictions
 from backend.db import get_user_db
 from backend.snapshots import get_snapshot
 
@@ -118,8 +121,10 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def _fetch(prediction_id: int) -> Optional[dict[str, Any]]:
-    """Read one prediction without its snapshots' data."""
-    row = get_user_db().execute(f"{_LIST_QUERY} WHERE p.prediction_id = ?", (prediction_id,)).fetchone()
+    """Read one of this browser's predictions without its snapshots' data."""
+    visible, params = visible_predictions()
+    query = f"{_LIST_QUERY} WHERE p.prediction_id = ? AND {visible}"
+    row = get_user_db().execute(query, (prediction_id, *params)).fetchone()
     return _row_to_dict(row) if row else None
 
 
@@ -133,7 +138,8 @@ def create_prediction(
     stake: Optional[float],
     comment: str,
 ) -> dict[str, Any]:
-    """Save a prediction. Its two snapshots are locked from then on.
+    """Save a prediction for this browser's user (a guest user is created on the first save). Its two snapshots are
+    locked from then on.
 
     Args:
         team1_snapshot_id: Snapshot of team 1
@@ -155,11 +161,13 @@ def create_prediction(
     for snapshot_id in (team1_snapshot_id, team2_snapshot_id):
         if db.execute("SELECT 1 FROM team_snapshots WHERE snapshot_id = ?", (snapshot_id,)).fetchone() is None:
             raise SnapshotMissingError(snapshot_id)
+    user_id = ensure_user_id()
     cursor = db.execute(
-        "INSERT INTO predictions (created_at, team1_snapshot_id, team2_snapshot_id, team1_odds, team2_odds, best_of, "
-        "bet_team, stake, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO predictions (created_at, user_id, team1_snapshot_id, team2_snapshot_id, team1_odds, team2_odds, "
+        "best_of, bet_team, stake, comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             int(time.time()),
+            user_id,
             team1_snapshot_id,
             team2_snapshot_id,
             team1_odds,
@@ -177,7 +185,7 @@ def create_prediction(
 
 
 def list_predictions(status: Optional[str] = None) -> list[dict[str, Any]]:
-    """List predictions, newest first.
+    """List this browser's predictions, newest first.
 
     Args:
         status: "pending" (no result yet), "settled" (result entered) or None for all
@@ -185,8 +193,10 @@ def list_predictions(status: Optional[str] = None) -> list[dict[str, Any]]:
     Returns:
         Predictions with team names and logos, without the snapshots' data
     """
-    where = f"WHERE {_STATUS_CONDITIONS[status]}" if status else ""
-    rows = get_user_db().execute(f"{_LIST_QUERY} {where} ORDER BY p.created_at DESC, p.prediction_id DESC")
+    visible, params = visible_predictions()
+    where = f"WHERE {visible}" + (f" AND {_STATUS_CONDITIONS[status]}" if status else "")
+    query = f"{_LIST_QUERY} {where} ORDER BY p.created_at DESC, p.prediction_id DESC"
+    rows = get_user_db().execute(query, params)
     return [_row_to_dict(row) for row in rows]
 
 
@@ -290,8 +300,10 @@ def delete_prediction(prediction_id: int) -> bool:
         prediction_id: Prediction to delete
 
     Returns:
-        True when it existed
+        True when it existed and belongs to this browser
     """
+    if _fetch(prediction_id) is None:
+        return False
     db = get_user_db()
     cursor = db.execute("DELETE FROM predictions WHERE prediction_id = ?", (prediction_id,))
     db.commit()

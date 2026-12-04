@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { postJson, requestJson } from '../api'
+import { useState } from 'react'
+import { postJson } from '../api'
+import { SIGN_IN_URL } from '../auth'
 import type { AuthState } from '../types'
 
-export const SIGN_IN_URL = '/api/auth/steam/login'
 const SIGN_IN_FAILED_PARAM = 'signin'
 
 // True once when the Steam callback sent the browser back with ?signin=failed; removes the parameter from the URL
@@ -14,31 +14,20 @@ const takeSignInFailed = (): boolean => {
   return true
 }
 
+interface AccountMenuProps {
+  auth: AuthState | null // from useAuth (auth.ts); nothing is shown while it loads
+  onChange: (state: AuthState) => void // called after Sign out
+}
+
 // Optional Steam sign-in in the header: "Sign in with Steam", or the signed-in user with "Sign out"
-function AccountMenu() {
-  const [auth, setAuth] = useState<AuthState | null>(null)
+function AccountMenu({ auth, onChange }: AccountMenuProps) {
   const [error, setError] = useState<string | null>(() =>
     takeSignInFailed() ? 'Steam sign-in failed, try again' : null,
   )
 
-  useEffect(() => {
-    let cancelled = false
-    requestJson<AuthState>('/api/auth/me')
-      .then((state) => {
-        if (!cancelled) setAuth(state)
-      })
-      .catch(() => {
-        // Signing in is optional: without an answer the page offers the sign-in link
-        if (!cancelled) setAuth({ signed_in: false, user: null })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
   const signOut = async () => {
     try {
-      setAuth(await postJson<AuthState>('/api/auth/logout', {}))
+      onChange(await postJson<AuthState>('/api/auth/logout', {}))
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign out failed')
@@ -53,12 +42,7 @@ function AccountMenu() {
       {user ? (
         <>
           {user.avatar && <img className="account-avatar" src={user.avatar} alt="" />}
-          <a
-            className="account-name"
-            href={user.profile_url}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a className="account-name" href={user.profile_url} target="_blank" rel="noreferrer">
             {user.name || 'OpenDota profile'}
           </a>
           <button type="button" className="account-signout" onClick={signOut}>

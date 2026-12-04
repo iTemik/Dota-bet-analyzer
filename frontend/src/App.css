@@ -453,6 +453,13 @@ pre {
   font-size: 0.8rem;
 }
 
+/* Predictions tab note for browsers without a Steam sign-in */
+.guest-note {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
 /* Team name and logo in the Team Comparison header */
 .team-header {
   display: flex;

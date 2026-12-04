@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import AccountMenu from './components/AccountMenu'
+import GuestNote from './components/GuestNote'
 import ComparisonTable from './components/ComparisonTable'
 import Bar from './components/Bar'
 import Collapsible from './components/Collapsible'
@@ -15,6 +16,7 @@ import ScorePanel from './components/ScorePanel'
 import ScoreWeightsEditor from './components/ScoreWeightsEditor'
 import TeamAutocomplete from './components/TeamAutocomplete'
 import { requestJson } from './api'
+import { useAuth } from './auth'
 import { loadMetaParams } from './meta'
 import { computeScore, type ScoreInput } from './score'
 import { SCORE_RULES, useScoreSettings } from './scoreRules'
@@ -67,6 +69,7 @@ function App() {
   const [progress, setProgress] = useState<ProgressData | null>(null)
   const [backendVersion, setBackendVersion] = useState<string | null>(null)
   const [hash, setHash] = useState(() => window.location.hash)
+  const [auth, setAuth] = useAuth() // optional Steam sign-in; signed out, predictions belong to this browser only
   const tab = tabFromHash(hash)
   const predictionId = predictionIdFromHash(hash)
   const pollAbortRef = useRef<AbortController | null>(null)
@@ -285,7 +288,7 @@ function App() {
           <img className="app-tagline-troll" src={trollFace} alt="" data-testid="troll-face" />
         </div>
         <div className="app-versions">
-          <AccountMenu />
+          <AccountMenu auth={auth} onChange={setAuth} />
           <span className="app-version">Frontend: v{VERSION}</span>
           <span className="app-version">Backend: {backendVersion ? `v${backendVersion}` : 'loading...'}</span>
         </div>
@@ -330,6 +333,7 @@ function App() {
       {/* Mounted only while open, so the list is loaded again after logging a new prediction */}
       {tab === 'predictions' && (
         <div className="tab-panel">
+          {auth && !auth.signed_in && <GuestNote />}
           {predictionId ? <PredictionDetail key={predictionId} predictionId={predictionId} /> : <PredictionList />}
           {/* Finished matches under the list and under a prediction's review screen */}
           <MatchesTables finishedOnly />
