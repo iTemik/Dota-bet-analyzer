@@ -33,6 +33,8 @@
   --surface-3: rgba(255, 255, 255, 0.15);
   --surface-4: rgba(255, 255, 255, 0.2);
   --input-bg: rgba(255, 255, 255, 0.9);
+  --input-text: #000;
+  --solid-bg: #fff; /* white buttons, active tabs, focused input */
   --glow: rgba(255, 255, 255, 0.5);
   --fill-neutral: rgba(255, 255, 255, 0.6);
 
@@ -48,6 +50,7 @@
   --line-strong: rgba(255, 255, 255, 0.15);
   --border: rgba(255, 255, 255, 0.35);
   --border-strong: rgba(255, 255, 255, 0.6);
+  --border-focus: #fff;
 
   /* Tooltip */
   --tooltip-bg: #1e1e1e;

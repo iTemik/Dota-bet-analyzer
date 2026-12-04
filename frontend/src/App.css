@@ -12,7 +12,7 @@
   padding: 2rem;
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-end) 100%);
   border-radius: 12px;
-  color: white;
+  color: var(--text);
   min-height: 100vh;
 }
 
@@ -62,7 +62,7 @@ input {
   border: 2px solid var(--border);
   border-radius: 6px;
   background: var(--input-bg);
-  color: black;
+  color: var(--input-text);
   font-size: 1rem;
   transition: all 0.3s ease;
 }
@@ -75,20 +75,20 @@ select {
   border: 2px solid var(--border);
   border-radius: 6px;
   background: var(--input-bg);
-  color: black;
+  color: var(--input-text);
   font-size: 1rem;
 }
 
 input:focus {
   outline: none;
-  border-color: white;
+  border-color: var(--border-focus);
   box-shadow: 0 0 10px var(--glow);
-  background: white;
+  background: var(--solid-bg);
 }
 
 .check-btn {
   padding: 0.75rem 1.5rem;
-  background: white;
+  background: var(--solid-bg);
   color: var(--accent);
   border: none;
   border-radius: 6px;
@@ -111,7 +111,7 @@ input:focus {
 
 .error-message {
   background: var(--error);
-  color: white;
+  color: var(--text);
   padding: 1rem;
   border-radius: 6px;
   width: 100%;
@@ -458,7 +458,7 @@ pre {
 .tab {
   padding: 0.5rem 1.25rem;
   border-radius: 6px;
-  color: white;
+  color: var(--text);
   font-weight: 600;
   text-decoration: none;
   background: var(--surface-2);
@@ -469,7 +469,7 @@ pre {
 }
 
 .tab.active {
-  background: white;
+  background: var(--solid-bg);
   color: var(--accent);
 }
 
@@ -509,7 +509,7 @@ pre {
 .data-status-button {
   padding: 0.15rem 0.6rem;
   font-size: 0.8rem;
-  color: white;
+  color: var(--text);
   background: var(--surface-3);
   border: 1px solid var(--border);
 }
@@ -679,7 +679,7 @@ pre {
 .secondary-btn {
   padding: 0.5rem 1rem;
   background: transparent;
-  color: white;
+  color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   font-size: 0.95rem;
@@ -719,7 +719,7 @@ pre {
 }
 
 .secondary-btn.active {
-  background: white;
+  background: var(--solid-bg);
   color: var(--accent);
 }
 
