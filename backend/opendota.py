@@ -9,12 +9,19 @@ To stay under those limits, every request first takes a slot from one rate limit
 (backend.rate_limit): by default at most 50 requests in any 60 s (bursts allowed) and a daily budget, set in
 Config. Background requests (cache syncs) pass `background=True`: they go after user requests and stop when the
 daily budget is used up.
+
+API keys: OpenDota's paid key lifts the free daily limit (billed per call). A user request uses a key only once
+today's free budget (OPENDOTA_DAILY_LIMIT) is used up, or when OpenDota itself answers with its daily-limit 429:
+the signed-in user's own key (set with use_api_key / set_api_key), else the site's OPENDOTA_API_KEY. Keyed requests
+skip the shared free-tier limiter. Background requests never use a key. A key never appears in logs or errors.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 from typing import Any, Optional
 
 import requests
@@ -42,6 +49,77 @@ WaitCallback = Callable[[int], None]
 OPENDOTA_LIMITER = RateLimiter(
     "opendota", Config.OPENDOTA_RATE_LIMIT, Config.OPENDOTA_RATE_WINDOW, Config.OPENDOTA_DAILY_LIMIT
 )
+
+
+# The signed-in user's own OpenDota API key for the current request or task (None: the site key, if any)
+_user_api_key: ContextVar[Optional[str]] = ContextVar("opendota_user_api_key", default=None)
+MASK = "***"
+
+
+def set_api_key(key: Optional[str]) -> Token:
+    """Use this OpenDota API key for the current request's user requests; undo with reset_api_key.
+
+    Args:
+        key: The user's plain API key, or None for the site key
+
+    Returns:
+        Token for reset_api_key
+    """
+    return _user_api_key.set(key)
+
+
+def reset_api_key(token: Token) -> None:
+    """Undo set_api_key."""
+    _user_api_key.reset(token)
+
+
+@contextmanager
+def use_api_key(key: Optional[str]) -> Iterator[None]:
+    """Use this OpenDota API key for user requests made inside the block (e.g. a Celery task of that user).
+
+    Args:
+        key: The user's plain API key, or None for the site key
+    """
+    token = set_api_key(key)
+    try:
+        yield
+    finally:
+        reset_api_key(token)
+
+
+def _api_key() -> Optional[str]:
+    """The key user requests may fall back to: the user's own, else the site's OPENDOTA_API_KEY."""
+    return _user_api_key.get() or Config.OPENDOTA_API_KEY or None
+
+
+def _free_budget_used_up() -> bool:
+    """Whether today's free request budget (OPENDOTA_DAILY_LIMIT) is used up; False when unknown or unlimited."""
+    if not OPENDOTA_LIMITER.daily_limit:
+        return False
+    used = OPENDOTA_LIMITER.used_today()
+    return used is not None and used >= OPENDOTA_LIMITER.daily_limit
+
+
+def _masked(exc: requests.RequestException, key: Optional[str]) -> requests.RequestException:
+    """The exception with the API key replaced by *** in its message (requests errors quote the URL)."""
+    if not key or key not in str(exc):
+        return exc
+    return type(exc)(str(exc).replace(key, MASK))
+
+
+def _send(url: str, params: Optional[dict[str, Any]], timeout: float, key: Optional[str]) -> requests.Response:
+    """One GET request, with `api_key` added when a key is given; errors never show the key.
+
+    Raises:
+        requests.RequestException: As requests raises it, with the key masked
+    """
+    kwargs: dict[str, Any] = {"timeout": timeout}
+    if params is not None or key:
+        kwargs["params"] = {**(params or {}), **({"api_key": key} if key else {})}
+    try:
+        return requests.get(url, **kwargs)
+    except requests.RequestException as exc:
+        raise _masked(exc, key) from None
 
 
 def is_radiant(player_slot: int) -> bool:
@@ -95,6 +173,7 @@ def opendota_get(
     timeout: float = 30,
     on_wait: Optional[WaitCallback] = None,
     background: bool = False,
+    use_key: bool = False,
 ) -> requests.Response:
     """GET an OpenDota URL, postponing and repeating the request on HTTP 403/429, timeouts and dropped connections.
 
@@ -109,6 +188,7 @@ def opendota_get(
         on_wait: Called with the delay in seconds before each repeat or long limiter wait (e.g. to report progress);
             defaults to the backend.rate_limit.report_waits callback
         background: True for cache syncs: they let user requests go first and stop at the daily budget
+        use_key: Send the API key even while free budget is left (checking a newly entered key)
 
     Returns:
         The last response (still HTTP 403/429 when every repeat was rate-limited)
@@ -119,20 +199,24 @@ def opendota_get(
     """
     url = opendota_url(url)
     on_wait = on_wait or wait_reporter()
-    kwargs: dict[str, Any] = {"timeout": timeout}
-    if params is not None:
-        kwargs["params"] = params
+    key = None if background else _api_key()
+    keyed = key is not None and (use_key or _free_budget_used_up())
     attempt = 0
     while True:
         resp: Optional[requests.Response] = None
-        OPENDOTA_LIMITER.acquire(background=background, on_wait=on_wait)
+        if not keyed:
+            OPENDOTA_LIMITER.acquire(background=background, on_wait=on_wait)
         try:
-            resp = requests.get(url, **kwargs)
+            resp = _send(url, params, timeout, key if keyed else None)
         except RETRY_ERRORS as exc:
             if attempt >= NO_ANSWER_RETRIES:
                 raise
             reason = f"no answer ({type(exc).__name__})"
         else:
+            if key is not None and not keyed and _is_daily_limit(resp):
+                logger.info("OpenDota free daily limit reached, using an API key")
+                keyed = True
+                continue
             if resp.status_code not in RATE_LIMIT_STATUSES or attempt >= RATE_LIMIT_RETRIES or _is_daily_limit(resp):
                 return resp
             reason = f"limit reached (HTTP {resp.status_code})"
@@ -150,6 +234,7 @@ def get_json(
     timeout: float = 30,
     on_wait: Optional[WaitCallback] = None,
     background: bool = False,
+    use_key: bool = False,
 ) -> Any:
     """GET an OpenDota URL with the shared repeat rules and return the parsed JSON.
 
@@ -159,6 +244,7 @@ def get_json(
         timeout: Request timeout in seconds
         on_wait: Called with the delay in seconds before each repeat or long limiter wait
         background: True for cache syncs: they let user requests go first and stop at the daily budget
+        use_key: Send the API key even while free budget is left (checking a newly entered key)
 
     Returns:
         Parsed JSON payload
@@ -167,7 +253,9 @@ def get_json(
         OpenDotaError: On network errors, non-200 answers, invalid JSON or a used-up daily budget (DAILY_LIMIT, 429)
     """
     try:
-        resp = opendota_get(url, params=params, timeout=timeout, on_wait=on_wait, background=background)
+        resp = opendota_get(
+            url, params=params, timeout=timeout, on_wait=on_wait, background=background, use_key=use_key
+        )
     except DailyLimitReached as exc:
         raise OpenDotaError(429, "DAILY_LIMIT", str(exc)) from exc
     except Exception as exc:

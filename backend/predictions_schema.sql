@@ -43,10 +43,12 @@ CREATE TABLE IF NOT EXISTS predictions (
 CREATE INDEX IF NOT EXISTS idx_predictions_created ON predictions(created_at);
 CREATE INDEX IF NOT EXISTS idx_predictions_user ON predictions(user_id);
 
--- User who signed in with Steam (sign-in is optional). steam_id = SteamID64, NULL is kept free for guest users.
+-- User who signed in with Steam (sign-in is optional). steam_id = SteamID64, NULL = guest browser.
 -- The signed-in user_id lives in Flask's signed session cookie, there is no sessions table.
+-- opendota_key: the user's own OpenDota API key, encrypted (backend/key_vault.py), NULL = none.
 CREATE TABLE IF NOT EXISTS users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
     steam_id INTEGER UNIQUE,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    opendota_key TEXT
 );

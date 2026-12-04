@@ -209,6 +209,11 @@ def _init_extensions(app):
 
     db.init_app(app)
 
+    # Requests of a signed-in user with an own OpenDota key use it once the free daily budget is spent
+    from . import auth
+
+    auth.init_app(app)
+
     # Register blueprints
     from .celery_app import celery as celery_app
     from .routes import register_routes

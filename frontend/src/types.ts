@@ -304,6 +304,7 @@ export interface AuthUser {
   profile_url: string // the user's OpenDota profile page
   name: string | null // OpenDota profile name, null when unknown
   avatar: string | null // avatar image URL, null when unknown
+  opendota_key_hint: string | null // last 4 characters of the user's own OpenDota API key ("…1a2b"), null = none
 }
 
 export interface AuthState {

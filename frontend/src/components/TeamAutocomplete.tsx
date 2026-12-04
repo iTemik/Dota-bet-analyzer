@@ -197,6 +197,16 @@ export function TeamAutocomplete({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Drop a pending search when the input goes away
+  useEffect(
+    () => () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+      }
+    },
+    [],
+  )
+
   // Autofocus input if requested
   useEffect(() => {
     if (autoFocus && inputRef.current) {

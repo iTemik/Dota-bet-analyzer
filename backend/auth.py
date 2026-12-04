@@ -12,12 +12,13 @@ Steam API key is needed.
 import time
 from typing import Any, Optional
 
-from flask import current_app, session
+from flask import Flask, current_app, g, has_request_context, session
 
+from backend import key_vault
 from backend.cache import cached_json
 from backend.db import get_user_db
 from backend.logging_config import setup_logging
-from backend.opendota import OPENDOTA_API, get_json
+from backend.opendota import OPENDOTA_API, get_json, reset_api_key, set_api_key
 from backend.steam import account_id
 
 logger = setup_logging(__name__)
@@ -117,13 +118,13 @@ def current_user() -> Optional[dict[str, Any]]:
     """The user of this browser (signed in with Steam, or a guest), or None.
 
     Returns:
-        {user_id, steam_id, created_at} (steam_id None for a guest), or None when the browser has no user or the
-        user no longer exists
+        {user_id, steam_id, created_at, opendota_key} (steam_id None for a guest, opendota_key encrypted),
+        or None when the browser has no user or the user no longer exists
     """
     user_id = session.get(SESSION_USER_KEY)
     if not isinstance(user_id, int):
         return None
-    query = "SELECT user_id, steam_id, created_at FROM users WHERE user_id = ?"
+    query = "SELECT user_id, steam_id, created_at, opendota_key FROM users WHERE user_id = ?"
     row = get_user_db().execute(query, (user_id,)).fetchone()
     return dict(row) if row is not None else None
 
@@ -157,3 +158,57 @@ def _fetch_profile(player_id: int) -> dict[str, Optional[str]]:
     profile = data.get("profile") if isinstance(data, dict) else None
     profile = profile if isinstance(profile, dict) else {}
     return {"name": profile.get("personaname"), "avatar": profile.get("avatarmedium")}
+
+
+def save_opendota_key(user_id: int, key: Optional[str]) -> None:
+    """Store a user's own OpenDota API key encrypted, or remove it.
+
+    Args:
+        user_id: The Steam user
+        key: Plain API key, or None to remove it
+    """
+    db = get_user_db()
+    db.execute(
+        "UPDATE users SET opendota_key = ? WHERE user_id = ?",
+        (key_vault.encrypt(key) if key else None, user_id),
+    )
+    db.commit()
+
+
+def opendota_key_token() -> Optional[str]:
+    """The signed-in Steam user's stored (encrypted) OpenDota key, for a Celery task of this request; None without one.
+
+    Returns:
+        Encrypted key (decrypt in the task with key_vault.decrypt), or None outside a request or without a key
+    """
+    if not has_request_context():
+        return None
+    try:
+        user = current_user()
+    except Exception as e:
+        logger.warning(f"Could not read the user's OpenDota key: {e}")
+        return None
+    if user is None or user["steam_id"] is None:
+        return None
+    token = user["opendota_key"]
+    return str(token) if token else None
+
+
+def init_app(app: Flask) -> None:
+    """Make every request of a signed-in user with an own OpenDota key use that key once the free budget is spent.
+
+    Args:
+        app: The Flask app
+    """
+
+    @app.before_request
+    def _use_user_api_key() -> None:
+        token = opendota_key_token()
+        key = key_vault.decrypt(token) if token else None
+        g.opendota_key_reset = set_api_key(key)
+
+    @app.teardown_request
+    def _forget_user_api_key(exc: Optional[BaseException] = None) -> None:
+        reset = g.pop("opendota_key_reset", None)
+        if reset is not None:
+            reset_api_key(reset)

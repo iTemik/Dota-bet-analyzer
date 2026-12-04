@@ -922,6 +922,20 @@ class AuthUserSchema(Schema):
     profile_url = fields.Str(required=True, metadata={"description": "The user's OpenDota profile page"})
     name = fields.Str(allow_none=True, metadata={"description": "OpenDota profile name; null when unknown"})
     avatar = fields.Str(allow_none=True, metadata={"description": "Avatar image URL; null when unknown"})
+    opendota_key_hint = fields.Str(
+        allow_none=True,
+        metadata={"description": 'Last 4 characters of the user\'s own OpenDota API key, e.g. "…1a2b"; null = none'},
+    )
+
+
+class OpenDotaKeySchema(Schema):
+    """Body of PUT /api/account/opendota-key."""
+
+    key = fields.Str(
+        required=True,
+        validate=validate.Length(min=8, max=100),
+        metadata={"description": "The user's own OpenDota API key (opendota.com/api-keys)"},
+    )
 
 
 class AuthStateSchema(Schema):
