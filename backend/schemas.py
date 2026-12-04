@@ -907,6 +907,35 @@ class OddsSchema(Schema):
     names = fields.List(fields.Str(), required=True, metadata={"description": "Team names at the bookmaker"})
 
 
+class AuthUserSchema(Schema):
+    """A user signed in with Steam."""
+
+    class Meta:
+        """Keep fields in declaration order."""
+
+        ordered = True
+
+    user_id = fields.Int(required=True, metadata={"description": "App user id"})
+    steam_id = fields.Str(
+        required=True, metadata={"description": "SteamID64 as a string (17 digits do not fit a JS number)"}
+    )
+    profile_url = fields.Str(required=True, metadata={"description": "The user's OpenDota profile page"})
+    name = fields.Str(allow_none=True, metadata={"description": "OpenDota profile name; null when unknown"})
+    avatar = fields.Str(allow_none=True, metadata={"description": "Avatar image URL; null when unknown"})
+
+
+class AuthStateSchema(Schema):
+    """Who is signed in on this browser (signing in is optional)."""
+
+    class Meta:
+        """Keep fields in declaration order."""
+
+        ordered = True
+
+    signed_in = fields.Bool(required=True, metadata={"description": "A user is signed in"})
+    user = fields.Nested(AuthUserSchema, allow_none=True, metadata={"description": "The user; null when signed out"})
+
+
 # Auto-generated schemas from Pydantic models
 # These are generated at module import time to ensure they stay in sync with Pydantic models
 # If you modify the Pydantic models (Player, TeamStats, StatsResponse), these schemas

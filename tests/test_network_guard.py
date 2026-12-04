@@ -9,8 +9,9 @@ import requests
 BACKEND = Path(__file__).parent.parent / "backend"
 
 # Only these modules send HTTP: opendota.py (OpenDota retries + limiter), matches.py (Liquipedia limiter),
-# bookmakers.py (bookmaker lines, one request per button press at most every few minutes)
-HTTP_CLIENT_MODULES = {"opendota.py", "matches.py", "bookmakers.py"}
+# bookmakers.py (bookmaker lines, one request per button press at most every few minutes),
+# steam.py (one check of Steam's answer per sign-in)
+HTTP_CLIENT_MODULES = {"opendota.py", "matches.py", "bookmakers.py", "steam.py"}
 HTTP_LIBRARIES = {"requests", "urllib3", "httpx", "aiohttp", "http.client", "urllib.request"}
 
 

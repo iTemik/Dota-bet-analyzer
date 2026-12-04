@@ -39,3 +39,11 @@ CREATE TABLE IF NOT EXISTS predictions (
     review_note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_predictions_created ON predictions(created_at);
+
+-- User who signed in with Steam (sign-in is optional). steam_id = SteamID64, NULL is kept free for guest users.
+-- The signed-in user_id lives in Flask's signed session cookie, there is no sessions table.
+CREATE TABLE IF NOT EXISTS users (
+    user_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    steam_id INTEGER UNIQUE,
+    created_at INTEGER NOT NULL
+);

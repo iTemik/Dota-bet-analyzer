@@ -108,5 +108,15 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 - `GET /jobs`, `GET /jobs/stream` (JSON lines on change), `POST /jobs/<name>/run` (409 when queued or running;
   `?full=true` for `teams`). See [architecture](architecture.md#cache-jobs)
 
+### Steam sign-in (`/auth`, optional)
+- "Sign in with Steam" in the header (Steam OpenID, no Steam API key); nothing in the app needs it yet
+- `GET /auth/steam/login` redirects to Steam; `GET /auth/steam/callback` confirms Steam's answer with Steam (one
+  request, each answer usable once), creates the user on the first sign-in and redirects to the app
+  (`?signin=failed` on failure, shown under the menu)
+- `GET /auth/me`: signed-in user (SteamID64 as a string, OpenDota profile URL, name and avatar cached a day);
+  `POST /auth/logout`
+- The user id lives in Flask's signed session cookie (HttpOnly, SameSite=Lax, 1 year, Secure when `PUBLIC_URL` is
+  https). Env: `SECRET_KEY` (set a long random value on a server), `PUBLIC_URL` (default `http://localhost:5173`)
+
 ### Tabs
 Compare, Predictions, Meta and Score weights, kept in the URL hash (`#compare`, `#predictions`, `#meta`, `#weights`).

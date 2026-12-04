@@ -1532,6 +1532,7 @@ describe('App Component', () => {
                 }
 
                 if (url === '/api/jobs/stream') return Promise.resolve({ ok: false, status: 503 })
+                if (url === '/api/auth/me') return Promise.resolve(createMockResponse({ signed_in: false, user: null }))
 
                 callCount++
                 // First call returns Team A vs B, second call returns Team C vs D

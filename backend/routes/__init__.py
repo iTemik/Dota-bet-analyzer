@@ -56,7 +56,7 @@ def register_routes(api: Api) -> None:
     Args:
         api: The flask-smorest Api of the app
     """
-    from backend.routes import catalog, jobs, predictions, statistics
+    from backend.routes import auth, catalog, jobs, predictions, statistics
 
-    for module in (statistics, predictions, catalog, jobs):
+    for module in (statistics, predictions, catalog, jobs, auth):
         api.register_blueprint(module.bp)

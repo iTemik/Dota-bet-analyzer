@@ -1,7 +1,15 @@
 import os
+from datetime import timedelta
 
 
 class Config:
+    # Signs the session cookie that keeps a user signed in: set a long random value on a server ("dev" is local only)
+    SECRET_KEY = os.getenv("SECRET_KEY", "dev")
+    # Address the browser opens the app at (Vite in development); Steam sign-in returns there
+    PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:5173").rstrip("/")
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = PUBLIC_URL.startswith("https://")
+    PERMANENT_SESSION_LIFETIME = timedelta(days=365)
     REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
     REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
     # Celery broker and results use Redis db 0 (the app cache uses db 1)
