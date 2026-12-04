@@ -232,3 +232,12 @@ def test_me_database_error_is_500(client):
         response = client.get("/api/auth/me")
     assert response.status_code == 500
     assert response.get_json()["code"] == "FAILED_TO_READ_USER"
+
+
+def test_https_site_refuses_the_dev_secret_key():
+    """A site served over https must not start with the local "dev" SECRET_KEY."""
+    from backend import create_app
+
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        create_app({"TESTING": True, "PUBLIC_URL": "https://example.com", "SECRET_KEY": "dev"})
+    assert create_app({"TESTING": True, "PUBLIC_URL": "https://example.com", "SECRET_KEY": "x" * 32})

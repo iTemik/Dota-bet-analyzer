@@ -74,6 +74,17 @@ def _configure_app(app, test_config=None):
         app.config.from_mapping(test_config)
 
     os.makedirs(app.instance_path, exist_ok=True)
+    _check_secret_key(app)
+
+
+def _check_secret_key(app):
+    """Refuse to start a site served over https with the local "dev" SECRET_KEY (anyone could forge sign-ins).
+
+    Raises:
+        RuntimeError: When PUBLIC_URL is https and SECRET_KEY is still "dev"
+    """
+    if str(app.config.get("PUBLIC_URL", "")).startswith("https://") and app.config.get("SECRET_KEY") == "dev":
+        raise RuntimeError("Set SECRET_KEY to a long random value: the app is served over https (PUBLIC_URL)")
 
 
 def _extract_error_from_dict(fields):

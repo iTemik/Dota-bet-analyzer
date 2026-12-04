@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS team_snapshots (
 -- Prediction: a series-win bet (or a prediction without a bet, bet_team NULL) made from two team snapshots.
 -- Odds, best_of, bet_team, stake and comment are locked after saving, a snapshot used here is no longer refreshed.
 -- best_of NULL = series format unknown (n/a).
+-- user_id: owner (guest browser or Steam user), NULL = saved before users existed (see OWNER_STEAM_ID).
 -- team1_maps_won / team2_maps_won: the actual result (bo3 2-1 = 2 and 1), NULL until reviewed.
 -- Winner and bet outcome are computed from these, not stored.
 CREATE TABLE IF NOT EXISTS predictions (
@@ -36,9 +37,11 @@ CREATE TABLE IF NOT EXISTS predictions (
     comment TEXT NOT NULL DEFAULT '',
     team1_maps_won INTEGER,
     team2_maps_won INTEGER,
-    review_note TEXT
+    review_note TEXT,
+    user_id INTEGER REFERENCES users(user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_predictions_created ON predictions(created_at);
+CREATE INDEX IF NOT EXISTS idx_predictions_user ON predictions(user_id);
 
 -- User who signed in with Steam (sign-in is optional). steam_id = SteamID64, NULL is kept free for guest users.
 -- The signed-in user_id lives in Flask's signed session cookie, there is no sessions table.
