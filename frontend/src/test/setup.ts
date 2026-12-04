@@ -3,8 +3,9 @@ import type * as matchers from '@testing-library/jest-dom/matchers'
 import { afterAll, beforeAll } from 'vitest'
 
 declare module 'vitest' {
-    interface Assertion<T = any> extends jest.Matchers<void, T>, matchers.TestingLibraryMatchers<T, void> { }
-    interface AsymmetricMatchersContaining extends matchers.TestingLibraryMatchers<any, any> { }
+    interface Assertion<T = unknown> extends jest.Matchers<void, T>, matchers.TestingLibraryMatchers<T, void> { }
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- module augmentation must extend the interface
+    interface AsymmetricMatchersContaining extends matchers.TestingLibraryMatchers<unknown, unknown> { }
 }
 
 // Treat console warnings as test failures (except React development warnings)

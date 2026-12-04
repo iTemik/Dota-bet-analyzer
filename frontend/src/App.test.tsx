@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import App from './App'
 
 // Helper to create proper mock responses with text() method for version endpoint
@@ -27,11 +27,16 @@ const createVersionResponse = () => {
 // Mock fetch globally
 globalThis.fetch = vi.fn()
 
+type FetchMock = Mock<(url: string, init?: RequestInit) => Promise<unknown>>
+
+/** The global fetch as the vi.fn mock the tests install. */
+const fetchMock = (): FetchMock => globalThis.fetch as unknown as FetchMock
+
 describe('App Component', () => {
     beforeEach(() => {
         vi.clearAllMocks()
             // Setup default fetch mock that handles all routes
-            ; (globalThis.fetch as any).mockImplementation((url: string) => {
+            ; fetchMock().mockImplementation((url: string) => {
                 if (url === '/api/matches') return Promise.resolve(createMockResponse({ upcoming: [], finished: [] }))
                 if (url === '/api/version') {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
@@ -157,7 +162,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse({ teams: [] }))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -181,7 +186,7 @@ describe('App Component', () => {
                 if (url === '/api/matches') return Promise.resolve(createMockResponse({ upcoming: [], finished: [] }))
                 if (url === '/api/version') return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 return Promise.resolve(createMockResponse({ teams: [] }))
-            }) as any
+            }) as unknown as typeof fetch
             globalThis.fetch = mockFetch
 
             try {
@@ -216,7 +221,7 @@ describe('App Component', () => {
                         100
                     )
                 )
-            ) as any
+            ) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -239,7 +244,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse({}, false, 500))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -267,7 +272,7 @@ describe('App Component', () => {
                     )
                 }
                 return Promise.resolve(createMockResponse([]))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -286,7 +291,7 @@ describe('App Component', () => {
                     return createVersionResponse()
                 }
                 return Promise.reject(new Error('Network error'))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -346,7 +351,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -404,7 +409,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -461,7 +466,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -518,7 +523,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -600,9 +605,7 @@ describe('App Component', () => {
                 },
             }
 
-            let callCount = 0
             const mockFetch = vi.fn((url: string) => {
-                callCount++
                 if (url === `/api/statistics?team=Team+A&team=Team+B&days=20${META_QUERY}`) {
                     return Promise.resolve({
                         ok: true,
@@ -621,7 +624,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.reject(new Error('Unknown URL'))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -741,7 +744,7 @@ describe('App Component', () => {
                     })
                 }
                 return Promise.reject(new Error('Unknown URL'))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -784,7 +787,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse({ teams: [] }))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -808,7 +811,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse({ teams: [] }))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -865,7 +868,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -926,7 +929,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -1060,7 +1063,7 @@ describe('App Component', () => {
                     })
                 }
                 return Promise.reject(new Error('Unknown URL'))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -1181,7 +1184,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.reject(new Error('Unknown URL'))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -1228,8 +1231,8 @@ describe('App Component', () => {
         })
 
         it('shows the Data status line under the tabs on every tab', async () => {
-            const defaultFetch = (globalThis.fetch as any).getMockImplementation()
-            ; (globalThis.fetch as any).mockImplementation((url: string, init?: RequestInit) =>
+            const defaultFetch = fetchMock().getMockImplementation()
+            ; fetchMock().mockImplementation((url: string, init?: RequestInit) =>
                 url === '/api/jobs/stream'
                     ? Promise.resolve(createMockResponse({ jobs: [], budget: { used: 12, limit: 1800 } }))
                     : defaultFetch(url, init)
@@ -1282,7 +1285,7 @@ describe('App Component', () => {
                           createMockResponse({ fetched_at: 1, patch: '7.41', params: {}, pro_matches: 0, pub_matches: 0, heroes: [] }),
                       )
                     : baseFetch(url, init),
-            ) as any
+            ) as unknown as typeof fetch
             render(<App />)
             await userEvent.click(screen.getByRole('link', { name: 'Meta' }))
 
@@ -1537,7 +1540,7 @@ describe('App Component', () => {
                     ok: true,
                     json: () => Promise.resolve(data),
                 })
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -1609,7 +1612,7 @@ describe('App Component', () => {
                     return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 }
                 return Promise.resolve(createMockResponse(mockData))
-            }) as any
+            }) as unknown as typeof fetch
 
             globalThis.fetch = mockFetch
 
@@ -1923,9 +1926,9 @@ describe('App Component', () => {
                 if (url === '/api/version') return Promise.resolve(createMockResponse({ backend: '0.4.DEV' }))
                 if (url === '/api/matches') return Promise.resolve(createMockResponse(matches))
                 return Promise.resolve(createMockResponse({ teams: [] }))
-            }) as any
+            }) as unknown as typeof fetch
             globalThis.fetch = mockFetch
-            window.scrollTo = vi.fn() as any
+            window.scrollTo = vi.fn() as typeof window.scrollTo
 
             render(<App />)
             await userEvent.click(await screen.findByText('New Squad'))
