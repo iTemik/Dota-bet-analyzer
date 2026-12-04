@@ -3,7 +3,7 @@
 Update this file in the same PR when a module, endpoint, cache key, table, job or rule below changes.
 
 ## Run / check
-- Backend tests: `python -m pytest tests/ -q` (~85 s without Redis: tests retry Redis in update_progress). Frontend: `cd frontend && npx vitest run`. Lint: `python -m pre_commit run --all-files`; frontend `npx eslint` has ~24 old errors, don't chase them.
+- Backend tests: `python -m pytest tests/ -q` (~85 s without Redis: tests retry Redis in update_progress). Frontend: `cd frontend && npx vitest run`. Lint: `python -m pre_commit run --all-files`; frontend `cd frontend && npm run lint` (CI fails on any error).
 - `npm run dev` = check Redis, apply migrations (scripts/init_d2ba_db.py), then 5 processes: flask :5000, celery worker (default queue), celery worker `-Q background`, celery beat, vite :5173 (proxies /api).
 - Never edit `backend/VERSION`, `frontend/src/version.ts`, package versions: `.github/workflows/version.yml` bumps them on main.
 - Tests never hit the network: everything is mocked (see Tests); a real HTTP request fails the test (`no_real_http`). OpenDota/Liquipedia are blocked from cloud sessions anyway.
