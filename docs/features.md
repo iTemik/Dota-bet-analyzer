@@ -115,6 +115,7 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 
 ### Steam sign-in (`/auth`, optional)
 - "Sign in with Steam" in the header (Steam OpenID, no Steam API key), optional; it keeps predictions on any device
+  and allows an own OpenDota API key
 - `GET /auth/steam/login` redirects to Steam; `GET /auth/steam/callback` confirms Steam's answer with Steam (one
   request, each answer usable once), creates the user on the first sign-in and redirects to the app
   (`?signin=failed` on failure, shown under the menu)
@@ -123,6 +124,16 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 - The user id lives in Flask's signed session cookie (HttpOnly, SameSite=Lax, 1 year, Secure when `PUBLIC_URL` is
   https). Env: `SECRET_KEY` (set a long random value on a server; the app refuses to start on https with "dev"),
   `PUBLIC_URL` (default `http://localhost:5173`), `OWNER_STEAM_ID` (see Prediction log)
+
+### Own OpenDota API key (`/account/opendota-key`)
+- A Steam user can save their own OpenDota API key ("OpenDota key" in the account menu; OpenDota bills it per call):
+  `PUT /account/opendota-key` checks it with one keyed call (401/403 from OpenDota → 422) and stores it encrypted
+  (Fernet, key derived from `SECRET_KEY`; changing `SECRET_KEY` means entering keys again); `DELETE` removes it;
+  `/auth/me` shows only `opendota_key_hint` ("…1a2b")
+- The user's requests (in the request and in their Compare player task, which gets the encrypted key) use the key
+  only once today's free budget (`OPENDOTA_DAILY_LIMIT`) is spent or OpenDota answers with its daily-limit 429;
+  keyed requests skip the free limiter. Without a user key the site's `OPENDOTA_API_KEY` (env) is used the same way.
+  Cache jobs never use a key. Keys never appear in logs or error messages (masked as `***`)
 
 ### Tabs
 Compare, Predictions, Meta and Score weights, kept in the URL hash (`#compare`, `#predictions`, `#meta`, `#weights`).

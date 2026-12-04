@@ -23,5 +23,7 @@ class Config:
     OPENDOTA_RATE_LIMIT = int(os.getenv("OPENDOTA_RATE_LIMIT", "50"))
     OPENDOTA_RATE_WINDOW = float(os.getenv("OPENDOTA_RATE_WINDOW", "60"))
     OPENDOTA_DAILY_LIMIT = int(os.getenv("OPENDOTA_DAILY_LIMIT", "1800"))
+    # Paid OpenDota API key of the site: user requests use it once the free daily budget is used up (unset = none)
+    OPENDOTA_API_KEY = os.getenv("OPENDOTA_API_KEY") or None
     # Liquipedia API terms: at most one parse request per 30 seconds
     LIQUIPEDIA_RATE_WINDOW = float(os.getenv("LIQUIPEDIA_RATE_WINDOW", "30"))

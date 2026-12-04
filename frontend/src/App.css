@@ -446,6 +446,30 @@ pre {
   background: var(--surface-4);
 }
 
+.account-key {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.account-key-info {
+  flex-basis: 100%;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  max-width: 28rem;
+  margin-left: auto;
+}
+
+.account-key input {
+  width: 16rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+}
+
 .account-error {
   flex-basis: 100%;
   text-align: right;

@@ -6,6 +6,7 @@ celery>=5.2.0
 redis>=4.0.0,<8  # redis 8 breaks fakeredis 2.40 in tests
 types-redis
 requests>=2.32.0
+cryptography>=42.0.0  # encrypts users' OpenDota API keys (backend/key_vault.py)
 types-requests>=2.32.0
 pydantic>=1.10.0
 python-dotenv

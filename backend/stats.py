@@ -338,6 +338,7 @@ def _create_team_stats(
         # Stand-ins (played in the window, outside the core) get only their rank
         standin_ids = [player.id for player in team_stats.other_players if player.games]
         # Imported here: task_store imports this module
+        from backend.auth import opendota_key_token
         from backend.task_store import start_task
 
         team_meta_params = team_meta_params or TeamMetaParams()
@@ -360,6 +361,7 @@ def _create_team_stats(
             days=days,
             rank_accounts=standin_ids,
             team_meta=team_meta,
+            opendota_key=opendota_key_token(),
         )
 
     team_stats.task_id = task_id

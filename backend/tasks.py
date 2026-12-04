@@ -6,10 +6,11 @@ Cache jobs of the background queue live in backend.jobs.
 import time
 from typing import Any, Optional
 
+from backend import key_vault
 from backend.celery_app import celery
 from backend.logging_config import setup_logging
 from backend.meta import MetaParams, cached_hero_stats
-from backend.opendota import OpenDotaError
+from backend.opendota import OpenDotaError, use_api_key
 from backend.stats import BAD_RANK_THRESHOLD, RankTally, get_team_matches_summary
 from backend.task_store import (
     ProgressReporter,
@@ -176,6 +177,7 @@ def players_statistics_task(
     days: int = 20,
     rank_accounts: list[int] | None = None,
     team_meta: dict[str, Any] | None = None,
+    opendota_key: str | None = None,
 ):
     """Celery task to fetch match statistics for multiple players.
 
@@ -195,7 +197,21 @@ def players_statistics_task(
         days: Number of days of match history to fetch
         rank_accounts: Account IDs to fetch only the leaderboard rank for (stand-ins, no matches)
         team_meta: Input of the team meta state from compute_statistics (see _team_meta_step); None skips it
+        opendota_key: The requesting user's own OpenDota API key, encrypted (auth.opendota_key_token); used once
+            the free daily budget is spent
     """
+    with use_api_key(key_vault.decrypt(opendota_key) if opendota_key else None):
+        _players_statistics(task_id, accounts, days, rank_accounts, team_meta)
+
+
+def _players_statistics(
+    task_id: str,
+    accounts: list[int],
+    days: int,
+    rank_accounts: list[int] | None,
+    team_meta: dict[str, Any] | None,
+) -> None:
+    """Body of players_statistics_task (see there), run with the user's OpenDota key in place."""
     rank_accounts = rank_accounts or []
     meta_steps = len(team_meta["core"]) if team_meta and _meta_needs_players(team_meta) else 0
     # Initial + per-account + heroes per core player + final

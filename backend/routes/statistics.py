@@ -6,6 +6,7 @@ from dataclasses import fields
 
 from flask import Response, jsonify, request, stream_with_context
 
+from backend.auth import opendota_key_token
 from backend.helpers import Errors, api_error
 from backend.logging_config import setup_logging
 from backend.meta import MetaParams
@@ -187,7 +188,9 @@ def players_statistics(args) -> tuple[Response, int]:
         accounts_int = [int(a) if not isinstance(a, int) else a for a in accounts]
 
         try:
-            task_id, celery_task_id = start_task(players_statistics_task, accounts=accounts_int, days=days)
+            task_id, celery_task_id = start_task(
+                players_statistics_task, accounts=accounts_int, days=days, opendota_key=opendota_key_token()
+            )
             return jsonify({"status": "started", "task_id": task_id, "celery_task_id": celery_task_id}), 200
         except Exception as e:
             return api_error(500, Errors.FAILED_TO_START_TASK, e)
