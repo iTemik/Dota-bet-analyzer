@@ -59,9 +59,8 @@ def current_user() -> Optional[dict[str, Any]]:
     user_id = session.get(SESSION_USER_KEY)
     if not isinstance(user_id, int):
         return None
-    row = get_user_db().execute(
-        "SELECT user_id, steam_id, created_at FROM users WHERE user_id = ?", (user_id,)
-    ).fetchone()
+    query = "SELECT user_id, steam_id, created_at FROM users WHERE user_id = ?"
+    row = get_user_db().execute(query, (user_id,)).fetchone()
     return dict(row) if row is not None else None
 
 
