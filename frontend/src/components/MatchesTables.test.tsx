@@ -127,4 +127,22 @@ describe('MatchesTables', () => {
 
     expect(await screen.findByText('Matches: Failed to fetch matches from Liquipedia')).toBeInTheDocument()
   })
+
+  it('links to Liquipedia when it blocked the app', async () => {
+    const message = 'Liquipedia has temporarily blocked this IP address for too many requests.'
+    const details = { url: '/api/matches', unblock_url: 'https://liquipedia.net/dota2/Main_Page' }
+    mockFetch({ status: 429, code: 'LIQUIPEDIA_BLOCKED', message, details }, false, 429)
+    render(<MatchesTables onSelect={vi.fn()} />)
+
+    const link = await screen.findByRole('link', { name: 'Open Liquipedia to unblock' })
+    expect(link).toHaveAttribute('href', 'https://liquipedia.net/dota2/Main_Page')
+    expect(link.parentElement).toHaveTextContent(`Matches: ${message} Open Liquipedia to unblock`)
+  })
+
+  it('shows no unblock link for other errors', async () => {
+    mockFetch({ code: 'FAILED_TO_FETCH_MATCHES', message: 'down', details: {} }, false, 503)
+    render(<MatchesTables onSelect={vi.fn()} />)
+    await screen.findByText('Matches: down')
+    expect(screen.queryByRole('link', { name: 'Open Liquipedia to unblock' })).not.toBeInTheDocument()
+  })
 })

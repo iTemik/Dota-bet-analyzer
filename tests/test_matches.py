@@ -9,12 +9,16 @@ import pytest
 import requests
 
 from backend.matches import (
+    BLOCK_PAUSE,
+    BLOCKED_KEY,
     CACHE_KEY,
     CACHE_TTL,
     ERROR_CACHE_TTL,
     ICONS_DIR,
     MAX_ICON_DOWNLOADS,
     PROJECT_URL,
+    UNBLOCK_URL,
+    LiquipediaBlocked,
     TeamMatcher,
     download_icons,
     icon_name,
@@ -236,8 +240,8 @@ def known_teams(app):
     db.close()
 
 
-def liquipedia_response(html: str, status: int = 200) -> MagicMock:
-    response = MagicMock(status_code=status)
+def liquipedia_response(html: str, status: int = 200, text: str = "") -> MagicMock:
+    response = MagicMock(status_code=status, text=text)
     response.json.return_value = {"parse": {"title": "Liquipedia:Matches", "text": html}}
     return response
 
@@ -384,24 +388,26 @@ def test_refresh_matches_caches_a_background_fetch(fake_redis):
     assert fake_redis.ttls[CACHE_KEY] == CACHE_TTL
 
 
-def test_user_agent_names_project_and_contact():
+def test_user_agent_names_project_and_contact(app):
     with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", "me@example.com"):
-        assert user_agent().endswith(f" ({PROJECT_URL}; me@example.com)")
+        assert user_agent().endswith(f" ({PROJECT_URL}; me@example.com)")  # no app context: the env var only
     with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", ""):
         assert user_agent().startswith("DotaBetAnalyzer/")
         assert user_agent().endswith(f" ({PROJECT_URL})")
+        with app.app_context():
+            assert user_agent().endswith(f" ({PROJECT_URL})")
+            with patch("backend.matches.contact_status", return_value={"source": "email", "contact": "a@b.cc"}):
+                assert user_agent().endswith(f" ({PROJECT_URL}; a@b.cc)")
 
 
-def test_warns_without_contact():
-    with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", ""), patch("backend.matches.logger") as logger:
-        warn_if_no_contact()
-    assert "LIQUIPEDIA_CONTACT" in logger.warning.call_args.args[0]
+@pytest.mark.parametrize(("source", "warns"), [("none", True), ("steam", True), ("email", False), ("env", False)])
+def test_warns_without_contact_email(source, warns):
     with (
-        patch("backend.matches.Config.LIQUIPEDIA_CONTACT", "me@example.com"),
+        patch("backend.matches.contact_status", return_value={"source": source, "contact": None}),
         patch("backend.matches.logger") as logger,
     ):
         warn_if_no_contact()
-    logger.warning.assert_not_called()
+    assert logger.warning.called == warns
 
 
 def test_icon_name_only_for_liquipedia_images():
@@ -414,7 +420,7 @@ def test_icon_name_only_for_liquipedia_images():
 
 
 def image_response(status: int = 200, content_type: str = "image/png", content: bytes = b"png") -> MagicMock:
-    return MagicMock(status_code=status, headers={"Content-Type": content_type}, content=content)
+    return MagicMock(status_code=status, headers={"Content-Type": content_type}, content=content, text="")
 
 
 def test_download_icons_saves_missing_ones_once(app, known_teams):
@@ -485,3 +491,37 @@ def test_unknown_icon_returns_404(client, name):
 
     assert response.status_code == 404
     assert response.get_json()["code"] == "ICON_NOT_FOUND"
+
+
+BLOCK_PAGE = "<h1>Rate Limited</h1><p>Your IP address has been temporarily blocked from accessing Liquipedia</p>"
+
+
+def test_block_page_pauses_requests_and_says_how_to_unblock(client, fake_redis):
+    response, _ = get_matches(client, liquipedia_response("", status=429, text=BLOCK_PAGE))
+
+    assert response.status_code == 429
+    data = response.get_json()
+    assert data["code"] == "LIQUIPEDIA_BLOCKED"
+    assert data["message"].startswith("Liquipedia has temporarily blocked this IP address")
+    assert "CAPTCHA" in data["message"]
+    assert data["details"]["unblock_url"] == UNBLOCK_URL
+    assert fake_redis.ttls[BLOCKED_KEY] == BLOCK_PAUSE
+
+    # The job does not ask again while the pause lasts
+    with patch("backend.matches.SESSION.get") as get:
+        with pytest.raises(LiquipediaBlocked):
+            refresh_matches(background=True)
+    get.assert_not_called()
+
+
+def test_download_icons_stops_at_block_page(app, fake_redis, known_teams):
+    with (
+        app.app_context(),
+        patch("backend.matches.SESSION.get", return_value=image_response(status=403)) as get,
+    ):
+        get.return_value.text = BLOCK_PAGE
+        assert download_icons(parse_matches(PAGE)) == 0
+        assert get.call_count == 1
+        assert download_icons(parse_matches(PAGE)) == 0  # paused: no request at all
+    assert get.call_count == 1
+    assert BLOCKED_KEY in fake_redis.store

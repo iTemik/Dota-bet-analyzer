@@ -35,6 +35,6 @@ Pari caches, job state and the rate limiter (db 1). Keys and TTLs are listed in 
 - User requests go first; background jobs wait. Daily budget `OPENDOTA_DAILY_LIMIT` (default 1800, 0 = none) stops
   only the jobs
 - Liquipedia: 1 parse request per 30 s (`LIQUIPEDIA_RATE_WINDOW`) and 1 request of any kind per 2 s (icon
-  downloads), one HTTP session, a contact in the User-Agent from `LIQUIPEDIA_CONTACT` (startup warning when unset);
-  Pari: 5-minute cache
+  downloads), one HTTP session, a contact in the User-Agent (`backend/liquipedia_contact.py`; startup warning without
+  an email); 15-minute pause after their block page (Redis `liquipedia:blocked`); Pari: 5-minute cache
 - Without Redis requests are not paced; the retry stays as the safety net

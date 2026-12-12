@@ -11,6 +11,7 @@ from marshmallow import Schema, ValidationError, fields, validate, validates_sch
 from pydantic import BaseModel
 
 # Import Pydantic models for auto-generation (imported here to avoid circular imports later)
+from backend.liquipedia_contact import EMAIL_RE
 from backend.meta import MetaParams
 from backend.models import Player, StatsResponse, TeamStats
 from backend.stats import ApiError
@@ -433,6 +434,42 @@ class JobRunQuerySchema(Schema):
         metadata={
             "description": "Teams job only: fetch every OpenDota /teams page, not only teams with new league games"
         },
+    )
+
+
+class LiquipediaContactSchema(Schema):
+    """Contact sent to Liquipedia in the User-Agent, and where it comes from."""
+
+    class Meta:
+        """Keep fields in declaration order."""
+
+        ordered = True
+
+    source = fields.Str(
+        required=True,
+        validate=validate.OneOf(["env", "email", "steam", "none"]),
+        metadata={
+            "description": "env (LIQUIPEDIA_CONTACT), email (saved here), steam (owner's Steam profile as a "
+            "placeholder) or none"
+        },
+    )
+    contact = fields.Str(
+        required=True,
+        allow_none=True,
+        metadata={"description": "Email or Steam profile URL; null when none, or for anyone but the app's owner"},
+    )
+    editable = fields.Bool(
+        required=True, metadata={"description": "Whether this browser may save an email (not while the env var is set)"}
+    )
+
+
+class LiquipediaContactBodySchema(Schema):
+    """Body of PUT /settings/liquipedia-contact."""
+
+    email = fields.Str(
+        required=True,
+        validate=[validate.Length(max=254), validate.Regexp(EMAIL_RE, error="Not a valid email address.")],
+        metadata={"description": "Email Liquipedia can write to about the app's requests"},
     )
 
 

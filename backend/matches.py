@@ -17,12 +17,14 @@ from typing import Any, ClassVar, Optional
 from urllib.parse import urlparse
 
 import requests
-from flask import current_app
+from flask import current_app, has_app_context
 
 from backend import __version__
-from backend.cache import cache_set, cached_json
+from backend.cache import cache_get, cache_set, cached_json
 from backend.config import Config
 from backend.db import get_cache_db
+from backend.helpers import Errors
+from backend.liquipedia_contact import contact_status
 from backend.logging_config import setup_logging
 from backend.rate_limit import RateLimiter
 
@@ -50,6 +52,19 @@ ICON_NAME_RE = re.compile(r"^[0-9a-f]{20}\.(png|jpg|jpeg|gif|webp)$")
 MAX_ICON_BYTES = 512 * 1024
 MAX_ICON_DOWNLOADS = 30  # per job run (about a minute at one request per 2 s); the rest come in the next run
 STOP_STATUSES = {403, 429}  # Liquipedia is limiting or blocking us: no more requests in this run
+# Liquipedia's block page ("Rate Limited ... Your IP address has been temporarily blocked"): it is lifted only by
+# completing their CAPTCHA in a browser on the same network, so no request is sent for BLOCK_PAUSE after one
+BLOCK_PAGE_MARK = "Rate Limited"
+BLOCKED_KEY = "liquipedia:blocked"
+BLOCK_PAUSE = 15 * 60
+UNBLOCK_URL = "https://liquipedia.net/dota2/Main_Page"
+BLOCKED_MESSAGE = Errors.LIQUIPEDIA_BLOCKED.message
+
+
+class LiquipediaBlocked(ConnectionError):
+    """Liquipedia answered with its block page: requests pause until the user completes the CAPTCHA."""
+
+
 # Match ticker markup (Nov 2026): one `match-ticker-card` per series; the header holds the timer and
 # "Playoffs - Bo3", each of the two `opponent` blocks holds the team (`block-team`: name link and icon) and then
 # a plain div with its map score ("2", "FF", "W"; empty before the series)
@@ -228,8 +243,15 @@ def parse_matches(html: str) -> list[dict[str, Any]]:
 
 
 def user_agent() -> str:
-    """User-Agent of every Liquipedia request: project, version, repository and LIQUIPEDIA_CONTACT when set."""
-    contact = Config.LIQUIPEDIA_CONTACT
+    """User-Agent of every Liquipedia request: project, version, repository and the contact when there is one.
+
+    The contact comes from backend.liquipedia_contact (env, saved email, Steam profile); outside an app context
+    only the env var is read.
+    """
+    if has_app_context():
+        contact = contact_status()["contact"]
+    else:
+        contact = Config.LIQUIPEDIA_CONTACT or None
     return (
         f"DotaBetAnalyzer/{__version__} ({PROJECT_URL}; {contact})"
         if contact
@@ -242,12 +264,33 @@ def _headers() -> dict[str, str]:
 
 
 def warn_if_no_contact() -> None:
-    """Log a warning when LIQUIPEDIA_CONTACT is not set (Liquipedia's terms ask for a contact in the User-Agent)."""
-    if not Config.LIQUIPEDIA_CONTACT:
+    """Log a warning when there is no email contact (Liquipedia's terms ask for a contact in the User-Agent).
+
+    Needs an app context (reads the saved email and the users table).
+    """
+    source = contact_status()["source"]
+    if source in ("none", "steam"):
         logger.warning(
-            "LIQUIPEDIA_CONTACT is not set: Liquipedia asks for a contact (e.g. an email) in the User-Agent of API "
-            "requests and may block requests without one. Set the LIQUIPEDIA_CONTACT environment variable."
+            "No Liquipedia contact email: Liquipedia asks for a contact in the User-Agent of API requests and may "
+            "block requests without one. Set it in Data status > Details or with the LIQUIPEDIA_CONTACT env var."
         )
+
+
+def is_blocked() -> bool:
+    """Whether Liquipedia blocked this IP address recently (no requests are sent until BLOCK_PAUSE ends)."""
+    return cache_get(BLOCKED_KEY) is not None
+
+
+def _check_blocked(resp: requests.Response) -> None:
+    """Raise LiquipediaBlocked when the answer is Liquipedia's "Rate Limited" page, and pause every request."""
+    if resp.status_code in STOP_STATUSES and BLOCK_PAGE_MARK in (resp.text or ""):
+        cache_set(BLOCKED_KEY, BLOCK_PAUSE, {"status": resp.status_code, "at": int(time.time())})
+        raise LiquipediaBlocked(BLOCKED_MESSAGE)
+
+
+def _ensure_not_blocked() -> None:
+    if is_blocked():
+        raise LiquipediaBlocked(BLOCKED_MESSAGE)
 
 
 def fetch_matches_from_liquipedia(background: bool = False) -> list[dict[str, Any]]:
@@ -260,16 +303,19 @@ def fetch_matches_from_liquipedia(background: bool = False) -> list[dict[str, An
         Series as returned by parse_matches
 
     Raises:
+        LiquipediaBlocked: If Liquipedia blocked this IP address (now or in the last BLOCK_PAUSE seconds)
         ConnectionError: If Liquipedia could not be reached or answered with an error
         ValueError: If the answer has no page HTML
     """
     params = {"action": "parse", "page": MATCHES_PAGE, "prop": "text", "format": "json", "formatversion": "2"}
+    _ensure_not_blocked()
     LIQUIPEDIA_LIMITER.acquire(background=background)
     LIQUIPEDIA_REQUEST_LIMITER.acquire(background=background)
     try:
         resp = SESSION.get(LIQUIPEDIA_API, params=params, headers=_headers(), timeout=30)
     except requests.RequestException as e:
         raise ConnectionError(f"Failed to reach Liquipedia: {e}") from e
+    _check_blocked(resp)
     if resp.status_code != 200:
         raise ConnectionError(f"HTTP {resp.status_code} from Liquipedia")
     try:
@@ -350,6 +396,8 @@ def download_icons(matches: list[dict[str, Any]], background: bool = True) -> in
     os.makedirs(folder, exist_ok=True)
     saved = 0
     for url in _icons_to_download(matches)[:MAX_ICON_DOWNLOADS]:
+        if is_blocked():
+            break
         LIQUIPEDIA_REQUEST_LIMITER.acquire(background=background)
         try:
             resp = SESSION.get(url, headers=_headers(), timeout=30)
@@ -357,6 +405,11 @@ def download_icons(matches: list[dict[str, Any]], background: bool = True) -> in
             logger.warning(f"Liquipedia icon not downloaded: {e}")
             continue
         if resp.status_code in STOP_STATUSES:
+            try:
+                _check_blocked(resp)
+            except LiquipediaBlocked:
+                logger.warning(BLOCKED_MESSAGE)
+                break
             logger.warning(f"HTTP {resp.status_code} from Liquipedia: icon downloads stopped until the next run")
             break
         content = resp.content

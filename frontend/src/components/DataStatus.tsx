@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Bar from './Bar'
-import { requestJson } from '../api'
+import { putJson, requestJson } from '../api'
+import type { LiquipediaContact } from '../types'
 import { type DataStatus as Status, type JobStatus, budgetNearLimit, followDataStatus, isBusy } from '../dataStatus'
 import { formatShortDateTime } from '../format'
 
@@ -15,20 +16,123 @@ const nextRunText = (job: JobStatus): string => {
   return job.next_run ? formatShortDateTime(job.next_run) : 'Now'
 }
 
+const CONTACT_URL = '/api/settings/liquipedia-contact'
+
+// Tooltip of the warning sign; no sign once an email (saved here or LIQUIPEDIA_CONTACT) is sent
+const contactWarning = (contact: LiquipediaContact | null): string | null => {
+  if (!contact) return null
+  if (contact.source === 'none') {
+    return (
+      'Gathering data from Liquipedia requires a contact: their API terms ask for one in every request, and ' +
+      'without it the app risks being blocked. Set your email in Details.'
+    )
+  }
+  if (contact.source === 'steam') {
+    return (
+      'Your Steam profile is sent to Liquipedia as a placeholder contact. Set your email in Details so ' +
+      'Liquipedia can reach you instead of blocking the app.'
+    )
+  }
+  return null
+}
+
+/** Details row: the contact sent to Liquipedia and a form to save or remove the email. */
+function ContactForm({ contact, onChange }: { contact: LiquipediaContact; onChange: (c: LiquipediaContact) => void }) {
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const warning = contactWarning(contact)
+
+  const send = async (request: () => Promise<LiquipediaContact>) => {
+    setError(null)
+    try {
+      onChange(await request())
+      setEmail('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not save the contact: ${err}`)
+    }
+  }
+
+  let current: string
+  if (contact.source === 'env') current = `${contact.contact ?? 'Set'} (LIQUIPEDIA_CONTACT)`
+  else if (contact.source === 'email') current = contact.contact ?? 'Email set'
+  else if (contact.source === 'steam') current = `${contact.contact ?? 'Steam profile'} (placeholder)`
+  else current = 'None'
+
+  return (
+    <form
+      className="data-contact"
+      aria-label="Liquipedia contact"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void send(() => putJson<LiquipediaContact>(CONTACT_URL, { email: email.trim() }))
+      }}
+    >
+      <span>
+        {warning && (
+          <span className="data-contact-warn" title={warning} aria-label="Liquipedia contact warning">
+            ⚠{' '}
+          </span>
+        )}
+        Liquipedia contact: {current}
+      </span>
+      {contact.editable && (
+        <>
+          <input
+            type="email"
+            required
+            placeholder="you@example.com"
+            aria-label="Contact email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <button type="submit" className="data-status-button">
+            Save
+          </button>
+          {contact.source === 'email' && (
+            <button
+              type="button"
+              className="data-status-button"
+              onClick={() => void send(() => requestJson<LiquipediaContact>(CONTACT_URL, { method: 'DELETE' }))}
+            >
+              Remove
+            </button>
+          )}
+        </>
+      )}
+      {error && <span className="data-status-failed">{error}</span>}
+    </form>
+  )
+}
+
 /**
  * "Data" status line under the tab bar: the state of the background cache jobs and today's OpenDota requests,
- * from GET /api/jobs/stream. Failed jobs get a Retry button; Details lists every job with a Run button.
+ * from GET /api/jobs/stream. Failed jobs get a Retry button; Details lists every job with a Run button and the
+ * Liquipedia contact form. A warning sign shows while Liquipedia gets no contact email.
  */
 export default function DataStatus() {
   const [status, setStatus] = useState<Status | null>(null)
   const [open, setOpen] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
+  const [contact, setContact] = useState<LiquipediaContact | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     followDataStatus(controller.signal, setStatus)
     return () => controller.abort()
   }, [])
+
+  // The contact is read once the line shows (the first status); no sign without an answer
+  const shown = status !== null
+  useEffect(() => {
+    if (!shown) return
+    let cancelled = false
+    requestJson<LiquipediaContact>(CONTACT_URL)
+      .then((result) => !cancelled && setContact(result))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [shown])
 
   if (!status) return null
 
@@ -64,6 +168,7 @@ export default function DataStatus() {
   } else {
     summary = 'Data up to date'
   }
+  const warning = contactWarning(contact)
   const lastUpdates = status.jobs
     .map((job) => `${job.title}: ${job.last_success ? formatShortDateTime(job.last_success) : 'never'}`)
     .join('\n')
@@ -98,6 +203,11 @@ export default function DataStatus() {
                 <span className="data-bar-fill" style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
               </span>
             )}
+          </span>
+        )}
+        {warning && (
+          <span className="data-contact-warn" title={warning} data-testid="contact-warning">
+            ⚠ Liquipedia
           </span>
         )}
         <button
@@ -144,6 +254,7 @@ export default function DataStatus() {
           </tbody>
         </table>
       )}
+      {open && contact && <ContactForm contact={contact} onChange={setContact} />}
     </div>
   )
 }

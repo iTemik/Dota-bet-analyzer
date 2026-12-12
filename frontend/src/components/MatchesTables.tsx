@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { formatShortDateTime } from '../format'
-import { requestJson } from '../api'
+import { ApiError, requestJson } from '../api'
 import type { Match, Matches, MatchTournament } from '../types'
 import { bestOfLabel, scoreLabel, usePage } from '../series'
 import { Pager, TeamCells } from './seriesTable'
@@ -88,19 +88,39 @@ function MatchesTable({ label, matches, finished, onSelect }: MatchesTableProps)
 /** Upcoming (soonest first) and recently finished (newest first) series from Liquipedia; finishedOnly hides upcoming. */
 function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
   const [data, setData] = useState<Matches | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; unblockUrl: string | null } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     requestJson<Matches>('/api/matches')
       .then((result) => !cancelled && setData(result))
-      .catch((err: Error) => !cancelled && setError(err.message))
+      .catch((err: Error) => {
+        if (cancelled) return
+        // Liquipedia's block page is lifted only by its CAPTCHA, in a browser on the same network
+        const blocked = err instanceof ApiError && err.code === 'LIQUIPEDIA_BLOCKED'
+        const url = blocked ? err.details.unblock_url : null
+        setError({ message: err.message, unblockUrl: typeof url === 'string' ? url : null })
+      })
     return () => {
       cancelled = true
     }
   }, [])
 
-  if (error) return <div className="error-message">Matches: {error}</div>
+  if (error) {
+    return (
+      <div className="error-message">
+        Matches: {error.message}
+        {error.unblockUrl && (
+          <>
+            {' '}
+            <a href={error.unblockUrl} target="_blank" rel="noreferrer">
+              Open Liquipedia to unblock
+            </a>
+          </>
+        )}
+      </div>
+    )
+  }
   if (!data) return <p>Loading matches...</p>
   const upcoming = data.upcoming ?? []
   const finished = data.finished ?? []

@@ -49,6 +49,16 @@ class Errors:
     INVALID_TEAM_ID = ErrorDefinition("INVALID_TEAM_ID", "Team ID must be a non-negative integer")
     JOB_FULL_NOT_SUPPORTED = ErrorDefinition("JOB_FULL_NOT_SUPPORTED", "This job has no full run")
     ICON_NOT_FOUND = ErrorDefinition("ICON_NOT_FOUND", "Icon not found")
+    LIQUIPEDIA_BLOCKED = ErrorDefinition(
+        "LIQUIPEDIA_BLOCKED",
+        "Liquipedia has temporarily blocked this IP address for too many requests. Open liquipedia.net in your "
+        'browser, complete the CAPTCHA and tick "I agree to follow the Liquipedia API terms of use". The app sends '
+        "no Liquipedia requests for 15 minutes after a block.",
+    )
+    CONTACT_NOT_EDITABLE = ErrorDefinition(
+        "CONTACT_NOT_EDITABLE", "The Liquipedia contact is set by LIQUIPEDIA_CONTACT or only the owner may change it"
+    )
+    FAILED_TO_SAVE_CONTACT = ErrorDefinition("FAILED_TO_SAVE_CONTACT", "Failed to save the Liquipedia contact")
     JOB_NOT_FOUND = ErrorDefinition("JOB_NOT_FOUND", "Job not found")
     JOB_RUNNING = ErrorDefinition("JOB_RUNNING", "Job is already queued or running")
     MISSING_TEAMS = ErrorDefinition("MISSING_TEAMS", "No teams provided")

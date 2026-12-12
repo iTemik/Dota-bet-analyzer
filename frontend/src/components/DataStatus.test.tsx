@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type DataStatus as Status, type JobStatus, parseDataStatus } from '../dataStatus'
+import type { LiquipediaContact } from '../types'
 import DataStatus from './DataStatus'
 
 const job = (name: string, title: string, extra: Partial<JobStatus> = {}): JobStatus => ({
@@ -24,9 +25,30 @@ const status = (jobs: JobStatus[], used: number | null = 340, limit = 1800): Sta
 
 const idleJobs = () => [job('teams', 'Teams list'), job('heroes', 'Heroes', { last_success: null, next_run: null })]
 
-// The stream answers with the given lines; POST /api/jobs/{name}/run answers with `runAnswer`
-const mockFetch = (lines: unknown[], runAnswer?: { ok: boolean; status: number; data: unknown }) => {
+const contactOf = (source: LiquipediaContact['source'], contact: string | null = null): LiquipediaContact => ({
+  source,
+  contact,
+  editable: source !== 'env',
+})
+
+const EMAIL = contactOf('email', 'me@example.com')
+
+type Answer = { ok: boolean; status: number; data: unknown }
+
+// The stream answers with the given lines; POST /api/jobs/{name}/run answers with `runAnswer`;
+// GET /api/settings/liquipedia-contact with `contact`, PUT/DELETE there with `contactAnswer`
+const mockFetch = (
+  lines: unknown[],
+  runAnswer?: Answer,
+  contact: LiquipediaContact = EMAIL,
+  contactAnswer?: Answer
+) => {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url === '/api/settings/liquipedia-contact') {
+      const answer = init?.method ? (contactAnswer ?? { ok: true, status: 200, data: EMAIL }) : null
+      const { ok, status, data } = answer ?? { ok: true, status: 200, data: contact }
+      return Promise.resolve({ ok, status, json: () => Promise.resolve(data) })
+    }
     if (init?.method === 'POST') {
       const answer = runAnswer ?? { ok: true, status: 202, data: {} }
       return Promise.resolve({ ok: answer.ok, status: answer.status, json: () => Promise.resolve(answer.data) })
@@ -160,5 +182,89 @@ describe('DataStatus', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
     await userEvent.click(screen.getByRole('button', { name: 'Run Heroes' }))
     expect(await screen.findByText('Job is already queued or running')).toBeInTheDocument()
+  })
+
+  it('warns in the Data line while Liquipedia gets no contact', async () => {
+    mockFetch([status(idleJobs())], undefined, contactOf('none'))
+    render(<DataStatus />)
+    const sign = await screen.findByTestId('contact-warning')
+    expect(sign).toHaveTextContent('⚠ Liquipedia')
+    expect(sign.title).toBe(
+      'Gathering data from Liquipedia requires a contact: their API terms ask for one in every request, and ' +
+        'without it the app risks being blocked. Set your email in Details.'
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+    const form = screen.getByRole('form', { name: 'Liquipedia contact' })
+    expect(within(form).getByText(/Liquipedia contact: None/)).toBeInTheDocument()
+    expect(within(form).getByLabelText('Liquipedia contact warning')).toBeInTheDocument()
+  })
+
+  it('warns with another tooltip when the Steam profile is the placeholder', async () => {
+    const profile = 'https://steamcommunity.com/profiles/76561198000000001'
+    mockFetch([status(idleJobs())], undefined, contactOf('steam', profile))
+    render(<DataStatus />)
+    expect((await screen.findByTestId('contact-warning')).title).toBe(
+      'Your Steam profile is sent to Liquipedia as a placeholder contact. Set your email in Details so ' +
+        'Liquipedia can reach you instead of blocking the app.'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText(`Liquipedia contact: ${profile} (placeholder)`)).toBeInTheDocument()
+  })
+
+  it('saves an email in the details and drops the warning', async () => {
+    const fetchMock = mockFetch([status(idleJobs())], undefined, contactOf('none'))
+    render(<DataStatus />)
+    await screen.findByTestId('contact-warning')
+    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    await userEvent.type(screen.getByLabelText('Contact email'), 'me@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings/liquipedia-contact', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'me@example.com' }),
+    })
+    expect(await screen.findByText('Liquipedia contact: me@example.com')).toBeInTheDocument()
+    expect(screen.queryByTestId('contact-warning')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
+  })
+
+  it('removes the saved email', async () => {
+    const fetchMock = mockFetch([status(idleJobs())], undefined, EMAIL, {
+      ok: true,
+      status: 200,
+      data: contactOf('none'),
+    })
+    render(<DataStatus />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    expect(screen.queryByTestId('contact-warning')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/settings/liquipedia-contact', { method: 'DELETE' })
+    expect(await screen.findByTestId('contact-warning')).toBeInTheDocument()
+  })
+
+  it('shows why the email was not saved', async () => {
+    mockFetch([status(idleJobs())], undefined, contactOf('none'), {
+      ok: false,
+      status: 403,
+      data: { message: 'Only the owner may change it' },
+    })
+    render(<DataStatus />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    await userEvent.type(screen.getByLabelText('Contact email'), 'me@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Only the owner may change it')).toBeInTheDocument()
+  })
+
+  it('shows the env contact without a form', async () => {
+    mockFetch([status(idleJobs())], undefined, contactOf('env', 'env@example.com'))
+    render(<DataStatus />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }))
+    expect(screen.getByText('Liquipedia contact: env@example.com (LIQUIPEDIA_CONTACT)')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Contact email')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('contact-warning')).not.toBeInTheDocument()
   })
 })

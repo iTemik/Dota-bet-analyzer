@@ -10,7 +10,13 @@ from backend.helpers import Errors, api_error
 from backend.heroes import list_heroes
 from backend.jobs import queue_job_if_due
 from backend.logging_config import setup_logging
-from backend.matches import ICON_NAME_RE, get_matches, icons_dir
+from backend.matches import (
+    ICON_NAME_RE,
+    UNBLOCK_URL,
+    get_matches,
+    icons_dir,
+    is_blocked,
+)
 from backend.meta import MetaParams, get_meta
 from backend.routes import ApiBlueprint
 from backend.schemas import (
@@ -116,6 +122,12 @@ def get_hero_meta(args: dict) -> tuple[Response, int]:
 @bp.route("/matches", methods=["GET"])
 @bp.response(200, MatchesSchema)
 @bp.error_response(503, Errors.FAILED_TO_FETCH_MATCHES, "Liquipedia could not be reached or its page could not be read")
+@bp.error_response(
+    429,
+    Errors.LIQUIPEDIA_BLOCKED,
+    "Liquipedia blocked this IP address; `message` says how to unblock it",
+    unblock_url=UNBLOCK_URL,
+)
 @bp.error_response(500, Errors.UNEXPECTED_ERROR, "Database error")
 def list_matches() -> tuple[Response, int]:
     """Upcoming (soonest first) and recently finished (newest first) pro series from Liquipedia.
@@ -128,6 +140,8 @@ def list_matches() -> tuple[Response, int]:
     try:
         return jsonify(get_matches()), 200
     except ConnectionError as e:
+        if is_blocked():  # also when the block was cached as an error a moment ago
+            return api_error(429, Errors.LIQUIPEDIA_BLOCKED, unblock_url=UNBLOCK_URL)
         return api_error(503, Errors.FAILED_TO_FETCH_MATCHES, e)
     except Exception as e:
         logger.error(f"Error listing matches: {e}")

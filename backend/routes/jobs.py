@@ -1,6 +1,7 @@
 """Cache job routes: job statuses, the Data status stream and manual runs."""
 
 import json
+import sqlite3
 import time
 
 from flask import Response, jsonify, stream_with_context
@@ -14,15 +15,23 @@ from backend.jobs import (
     list_job_statuses,
     queue_job,
 )
+from backend.liquipedia_contact import contact_for_browser, save_email
 from backend.logging_config import setup_logging
 from backend.routes import ApiBlueprint
 from backend.routes.statistics import STREAM_MAX_RUNTIME
-from backend.schemas import JobRunQuerySchema, JobSchema
+from backend.schemas import (
+    JobRunQuerySchema,
+    JobSchema,
+    LiquipediaContactBodySchema,
+    LiquipediaContactSchema,
+)
 
 logger = setup_logging(__name__)
 
 
-bp = ApiBlueprint("Jobs", __name__, description="Cache jobs: statuses, Data status stream, manual runs")
+bp = ApiBlueprint(
+    "Jobs", __name__, description="Cache jobs: statuses, Data status stream, manual runs, Liquipedia contact"
+)
 
 
 @bp.route("/jobs", methods=["GET"])
@@ -121,3 +130,55 @@ def run_job_now(args: dict, name: str) -> tuple[Response, int]:
         return api_error(409, Errors.JOB_RUNNING, name=name)
     except Exception as e:
         return api_error(503, Errors.FAILED_TO_QUEUE_JOB, e, name=name)
+
+
+@bp.route("/settings/liquipedia-contact", methods=["GET"])
+@bp.response(200, LiquipediaContactSchema)
+@bp.error_response(500, Errors.UNEXPECTED_ERROR, "Database error")
+def get_liquipedia_contact() -> tuple[Response, int]:
+    """Contact sent to Liquipedia in the User-Agent: env var, saved email, Steam profile placeholder or none.
+
+    Liquipedia's API terms ask for a contact; the Data status line warns while there is no email.
+    """
+    try:
+        return jsonify(contact_for_browser()), 200
+    except sqlite3.Error as e:
+        return api_error(500, Errors.UNEXPECTED_ERROR, e)
+
+
+@bp.route("/settings/liquipedia-contact", methods=["PUT"])
+@bp.arguments(LiquipediaContactBodySchema)
+@bp.response(200, LiquipediaContactSchema)
+@bp.error_response(403, Errors.CONTACT_NOT_EDITABLE, "LIQUIPEDIA_CONTACT is set, or this browser is not the owner")
+@bp.error_response(422, Errors.VALIDATION_ERROR, "Not a valid email address")
+@bp.error_response(500, Errors.FAILED_TO_SAVE_CONTACT, "The instance folder could not be written")
+def put_liquipedia_contact(body: dict) -> tuple[Response, int]:
+    """Save the email sent to Liquipedia (instance/liquipedia_contact.txt; the env var wins when set).
+
+    Args:
+        body: {email}
+
+    Returns:
+        The new contact status
+    """
+    return _change_contact(body["email"])
+
+
+@bp.route("/settings/liquipedia-contact", methods=["DELETE"])
+@bp.response(200, LiquipediaContactSchema)
+@bp.error_response(403, Errors.CONTACT_NOT_EDITABLE, "LIQUIPEDIA_CONTACT is set, or this browser is not the owner")
+@bp.error_response(500, Errors.FAILED_TO_SAVE_CONTACT, "The instance folder could not be written")
+def delete_liquipedia_contact() -> tuple[Response, int]:
+    """Remove the saved email; the Steam profile placeholder or no contact is used again."""
+    return _change_contact(None)
+
+
+def _change_contact(email: str | None) -> tuple[Response, int]:
+    try:
+        if not contact_for_browser()["editable"]:
+            return api_error(403, Errors.CONTACT_NOT_EDITABLE)
+        save_email(email)
+        return jsonify(contact_for_browser()), 200
+    except (OSError, sqlite3.Error) as e:
+        logger.error(f"Could not save the Liquipedia contact: {e}")
+        return api_error(500, Errors.FAILED_TO_SAVE_CONTACT, e)

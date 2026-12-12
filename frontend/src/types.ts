@@ -224,6 +224,13 @@ export interface BookmakerOdds {
   names: string[] // team names as the bookmaker spells them
 }
 
+// GET /api/settings/liquipedia-contact: contact sent to Liquipedia (contact is null for anyone but the owner)
+export interface LiquipediaContact {
+  source: 'env' | 'email' | 'steam' | 'none'
+  contact: string | null
+  editable: boolean
+}
+
 // GET /api/matches: a team of a Liquipedia series (team_id and logo_url are null when the name is not in the teams table)
 export interface MatchTeam {
   name: string
