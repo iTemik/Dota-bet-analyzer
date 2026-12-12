@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Matches } from '../types'
 import MatchesTables from './MatchesTables'
 import { PAGE_SIZE } from '../series'
@@ -144,5 +144,82 @@ describe('MatchesTables', () => {
     render(<MatchesTables onSelect={vi.fn()} />)
     await screen.findByText('Matches: down')
     expect(screen.queryByRole('link', { name: 'Open Liquipedia to unblock' })).not.toBeInTheDocument()
+  })
+
+  describe('Refresh matches', () => {
+    // Answers by URL: the list (first `first`, then `second`), the job run and the jobs list
+    const mockRefresh = (jobStates: { state: string; last_error?: string }[], runStatus = 202) => {
+      let listCalls = 0
+      let jobCalls = 0
+      const json = (data: unknown, status = 200) =>
+        Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(data) })
+      const fetchMock = vi.fn((url: string) => {
+        if (url === '/api/matches') {
+          listCalls++
+          return json(listCalls === 1 ? matches : { upcoming: [], finished: [] })
+        }
+        if (url === '/api/jobs/matches/run') {
+          return runStatus === 409
+            ? json({ code: 'JOB_RUNNING', message: 'Job is already queued or running', details: {} }, 409)
+            : json({ name: 'matches', state: 'queued' }, runStatus)
+        }
+        if (url === '/api/jobs') {
+          const state = jobStates[Math.min(jobCalls++, jobStates.length - 1)]
+          return json([{ name: 'teams', state: 'idle' }, { name: 'matches', last_error: null, ...state }])
+        }
+        return Promise.reject(new Error(`unexpected ${url}`))
+      })
+      globalThis.fetch = fetchMock as unknown as typeof fetch
+      return fetchMock
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('runs the matches job and reloads the list when it ends', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const fetchMock = mockRefresh([{ state: 'running' }, { state: 'idle' }])
+      render(<MatchesTables onSelect={vi.fn()} />)
+      await screen.findByRole('heading', { name: 'Upcoming Matches' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh matches' }))
+      expect(await screen.findByRole('button', { name: 'Refreshing matches...' })).toBeDisabled()
+      await vi.advanceTimersByTimeAsync(4000)
+
+      expect(await screen.findByText('No upcoming matches.')).toBeInTheDocument()
+      expect(fetchMock).toHaveBeenCalledWith('/api/jobs/matches/run', { method: 'POST' })
+      expect(screen.getByRole('button', { name: 'Refresh matches' })).toBeEnabled()
+    })
+
+    it('waits for a run that is already going', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      mockRefresh([{ state: 'idle' }], 409)
+      render(<MatchesTables onSelect={vi.fn()} />)
+      await screen.findByRole('heading', { name: 'Upcoming Matches' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh matches' }))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(await screen.findByText('No upcoming matches.')).toBeInTheDocument()
+    })
+
+    it('shows why the update failed and keeps the list', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      mockRefresh([{ state: 'failed', last_error: 'HTTP 503 from Liquipedia' }])
+      render(<MatchesTables onSelect={vi.fn()} />)
+      await screen.findByRole('heading', { name: 'Upcoming Matches' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh matches' }))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(await screen.findByText('HTTP 503 from Liquipedia')).toHaveClass('data-status-failed')
+      expect(screen.getByRole('heading', { name: 'Upcoming Matches' })).toBeInTheDocument()
+    })
+
+    it('offers the button under an error too', async () => {
+      mockFetch({ code: 'FAILED_TO_FETCH_MATCHES', message: 'down', details: {} }, false, 503)
+      render(<MatchesTables onSelect={vi.fn()} />)
+      await screen.findByText('Matches: down')
+      expect(screen.getByRole('button', { name: 'Refresh matches' })).toBeInTheDocument()
+    })
   })
 })

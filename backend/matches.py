@@ -2,10 +2,10 @@
 
 OpenDota has no schedule, so both lists come from one Liquipedia MediaWiki API request (`action=parse` of the Dota 2
 matches page). Liquipedia allows one parse request per 30 seconds and one request of any kind per 2 seconds, so the
-parsed series are cached in Redis for CACHE_TTL; the `matches` cache job (backend.jobs) refreshes them every 30
-minutes and then downloads the team and tournament icons the page shows (instance/liquipedia_icons, kept), so
-browsers never load images from liquipedia.net. Teams are matched by name to the d2ba.sqlite `teams` table for their
-OpenDota id and logo (no request).
+parsed series are cached in Redis for CACHE_TTL; the `matches` cache job (backend.jobs) refreshes them every hour
+(and on the "Refresh matches" button), then downloads the team and tournament icons the page shows
+(instance/liquipedia_icons, kept), so browsers never load images from liquipedia.net. Teams are matched by name to
+the d2ba.sqlite `teams` table for their OpenDota id and logo (no request).
 """
 
 import hashlib
@@ -41,7 +41,7 @@ LIQUIPEDIA_REQUEST_LIMITER = RateLimiter("liquipedia_requests", 1, 2)
 # One HTTP client for every Liquipedia request, as their terms ask (keeps the connection between icon downloads)
 SESSION = requests.Session()
 CACHE_KEY = "liquipedia:matches"
-CACHE_TTL = 2 * 3600  # seconds; longer than the 30-minute `matches` cache job, which refreshes it before it expires
+CACHE_TTL = 3 * 3600  # seconds; longer than the hourly `matches` cache job, which refreshes it before it expires
 ERROR_CACHE_TTL = 60  # a failed request is not repeated sooner, to stay inside Liquipedia's limits
 
 LIQUIPEDIA_HOST = "https://liquipedia.net"  # team icon paths on the page are relative to it

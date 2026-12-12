@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { JobStatus } from '../dataStatus'
 import { formatShortDateTime } from '../format'
 import { ApiError, requestJson } from '../api'
 import type { Match, Matches, MatchTournament } from '../types'
@@ -85,10 +86,59 @@ function MatchesTable({ label, matches, finished, onSelect }: MatchesTableProps)
   )
 }
 
+const REFRESH_POLL_MS = 2000
+const REFRESH_MAX_POLLS = 60 // about 2 minutes: the job may wait 30 s for Liquipedia's parse limit
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Run the `matches` job now and wait until it ends; throws with its error when it fails
+const refreshMatches = async (): Promise<void> => {
+  try {
+    await requestJson<JobStatus>('/api/jobs/matches/run', { method: 'POST' })
+  } catch (err) {
+    // Already queued or running (409): wait for that run instead
+    if (!(err instanceof ApiError && err.code === 'JOB_RUNNING')) throw err
+  }
+  for (let i = 0; i < REFRESH_MAX_POLLS; i++) {
+    await wait(REFRESH_POLL_MS)
+    const job = (await requestJson<JobStatus[]>('/api/jobs')).find((j) => j.name === 'matches')
+    if (job?.state === 'failed') throw new Error(job.last_error || 'Matches update failed')
+    if (job?.state === 'idle') return
+  }
+  throw new Error('Matches update is taking longer than usual; the list updates when it ends')
+}
+
 /** Upcoming (soonest first) and recently finished (newest first) series from Liquipedia; finishedOnly hides upcoming. */
 function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
   const [data, setData] = useState<Matches | null>(null)
   const [error, setError] = useState<{ message: string; unblockUrl: string | null } | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [loads, setLoads] = useState(0) // bumped after a manual refresh to read the list again
+
+  const refresh = async () => {
+    setRefreshing(true)
+    setRefreshError(null)
+    try {
+      await refreshMatches()
+      setError(null)
+      setLoads((n) => n + 1)
+    } catch (err) {
+      setRefreshError(err instanceof Error ? err.message : `Could not refresh matches: ${err}`)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  // Manual refresh: Liquipedia allows one page read per 30 s, the app reads it on its own every hour
+  const refreshBar = (
+    <div className="matches-refresh">
+      <button type="button" className="data-status-button" disabled={refreshing} onClick={() => void refresh()}>
+        {refreshing ? 'Refreshing matches...' : 'Refresh matches'}
+      </button>
+      {refreshError && <span className="data-status-failed">{refreshError}</span>}
+    </div>
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -104,21 +154,24 @@ function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [loads])
 
   if (error) {
     return (
-      <div className="error-message">
-        Matches: {error.message}
-        {error.unblockUrl && (
-          <>
-            {' '}
-            <a href={error.unblockUrl} target="_blank" rel="noreferrer">
-              Open Liquipedia to unblock
-            </a>
-          </>
-        )}
-      </div>
+      <>
+        <div className="error-message">
+          Matches: {error.message}
+          {error.unblockUrl && (
+            <>
+              {' '}
+              <a href={error.unblockUrl} target="_blank" rel="noreferrer">
+                Open Liquipedia to unblock
+              </a>
+            </>
+          )}
+        </div>
+        {refreshBar}
+      </>
     )
   }
   if (!data) return <p>Loading matches...</p>
@@ -127,6 +180,7 @@ function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
 
   return (
     <div className="matches-section">
+      {refreshBar}
       {!finishedOnly && (
         <>
           <h2>Upcoming Matches</h2>

@@ -132,7 +132,7 @@ def get_hero_meta(args: dict) -> tuple[Response, int]:
 def list_matches() -> tuple[Response, int]:
     """Upcoming (soonest first) and recently finished (newest first) pro series from Liquipedia.
 
-    The `matches` job refreshes the Liquipedia page every 30 minutes (cached in Redis) and downloads its icons.
+    The `matches` job refreshes the Liquipedia page every hour (cached in Redis) and downloads its icons.
     Teams are matched by name to the teams table for their OpenDota ID and logo; an obsolete teams list is updated in
     the background.
     """

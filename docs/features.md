@@ -105,7 +105,7 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 ### Matches (`/matches`)
 - Upcoming (soonest first) and recently finished pro series: time, tournament (name, Liquipedia link, icon), Bo, teams,
   score; from Liquipedia's free API, credited under the tables (CC-BY-SA)
-- The `matches` job reads the page every 30 minutes and downloads the team and tournament icons once
+- The `matches` job reads the page every hour ("Refresh matches" button above the tables runs it now) and downloads the team and tournament icons once
   (instance/liquipedia_icons, at most 30 per run); `GET /matches/icons/<name>` serves them, so browsers never load
   images from liquipedia.net. A team or tournament icon is null until it is downloaded
 - Requests send `User-Agent: DotaBetAnalyzer/<version> (<repo URL>; <contact>)`, as Liquipedia's terms ask. Contact:

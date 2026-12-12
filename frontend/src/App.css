@@ -605,6 +605,16 @@ pre {
   font-weight: 600;
 }
 
+/* Refresh matches button above the matches tables */
+.matches-refresh {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
 /* Liquipedia gets no contact email: sign in the Data line and the Details contact form */
 .data-contact-warn {
   color: var(--gold);
