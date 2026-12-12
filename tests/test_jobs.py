@@ -270,11 +270,14 @@ def test_hero_meta_and_matches_jobs_refresh_their_caches(app):
     with (
         patch("backend.meta.refresh_hero_stats", return_value=([{"hero_id": 1}], 100)) as refresh_meta,
         patch("backend.matches.refresh_matches", return_value=[{}, {}]) as refresh_matches,
+        patch("backend.matches.download_icons", side_effect=[3, 0]) as download_icons,
     ):
         assert jobs.JOBS["hero_meta"].run() == "Cached stats of 1 heroes"
+        assert jobs.JOBS["matches"].run() == "Cached 2 series, 3 new icons"
         assert jobs.JOBS["matches"].run() == "Cached 2 series"
     refresh_meta.assert_called_once_with(background=True)
-    refresh_matches.assert_called_once_with(background=True)
+    refresh_matches.assert_called_with(background=True)
+    download_icons.assert_called_with([{}, {}], background=True)
 
 
 def test_hero_meta_job_fails_without_hero_stats():

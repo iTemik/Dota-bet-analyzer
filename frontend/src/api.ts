@@ -2,11 +2,26 @@
 
 type JsonMethod = 'POST' | 'PUT' | 'PATCH'
 
-// Fetch JSON; throws with the backend's message on an error status. Returns null for 204 No Content
+// Error of a backend request: the backend's message, plus its error code and details when it sent them
+export class ApiError extends Error {
+  code: string | null
+  details: Record<string, unknown>
+
+  constructor(message: string, code: string | null = null, details: Record<string, unknown> = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.details = details
+  }
+}
+
+// Fetch JSON; throws an ApiError with the backend's message on an error status. Returns null for 204 No Content
 export const requestJson = async <T>(url: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(url, init)
   const data = response.status === 204 ? null : await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.message || `HTTP error! status: ${response.status}`)
+  if (!response.ok) {
+    throw new ApiError(data?.message || `HTTP error! status: ${response.status}`, data?.code ?? null, data?.details ?? {})
+  }
   return data as T
 }
 

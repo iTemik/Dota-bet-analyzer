@@ -27,3 +27,5 @@ class Config:
     OPENDOTA_API_KEY = os.getenv("OPENDOTA_API_KEY") or None
     # Liquipedia API terms: at most one parse request per 30 seconds
     LIQUIPEDIA_RATE_WINDOW = float(os.getenv("LIQUIPEDIA_RATE_WINDOW", "30"))
+    # Contact (e.g. an email) of whoever runs this copy of the app, sent in the Liquipedia User-Agent as their terms ask
+    LIQUIPEDIA_CONTACT = os.getenv("LIQUIPEDIA_CONTACT", "").strip()

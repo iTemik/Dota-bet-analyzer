@@ -27,16 +27,16 @@ Update this file in the same PR when a feature, module, cache key, table, job or
 | Head-to-head | `head_to_head.py` (cached team matches, 0-1 calls) | `HeadToHeadTable` | GET /predictions/<id>/head-to-head |
 | Bookmaker odds | `bookmakers.py` (`find_odds`) | `PredictionPanel` button, `ScorePanel` value rows | GET /odds/pari |
 | Heroes, Meta tab | `heroes.py`, `meta.py`, `routes/catalog.py` | `MetaTab`, `meta.ts` | /heroes, /heroes/meta, `#meta` |
-| Matches | `matches.py` (Liquipedia, `TeamMatcher`) | `MatchesTables`, `seriesTable`, `series.ts` | GET /matches |
+| Matches | `matches.py` (Liquipedia parse, icons served from instance/, block page → 15 min pause, `TeamMatcher`), `liquipedia_contact.py` (User-Agent contact) | `MatchesTables` (Refresh matches button), `seriesTable`, `series.ts` | GET /matches, /matches/icons/<name> |
 | Team search | `pro_players.py`, `teams_sync.py` | `TeamAutocomplete`, `useTeamInput.ts` | GET /teams/search |
-| Data status, jobs | `jobs.py`, `celery_app.py` (beat 60 s), `routes/jobs.py` | `DataStatus`, `dataStatus.ts` | /jobs, /jobs/stream, POST /jobs/<name>/run |
+| Data status, jobs | `jobs.py`, `celery_app.py` (beat 60 s), `routes/jobs.py` | `DataStatus` (+ Liquipedia contact form), `dataStatus.ts` | /jobs, /jobs/stream, POST /jobs/<name>/run, /settings/liquipedia-contact |
 | Steam sign-in, own key | `auth.py`, `steam.py`, `key_vault.py`, `routes/auth.py` | `auth.ts`, `AccountMenu`, `GuestNote` | /auth/*, /account/opendota-key |
 
 ## Shared modules
 | Module | Purpose |
 |---|---|
 | `__init__.py` | `create_app` (singleton unless test_config), registers routes, queues due jobs at startup |
-| `config.py` | all env settings (Redis, rate limits, SECRET_KEY, OWNER_STEAM_ID, OPENDOTA_API_KEY, PUBLIC_URL) |
+| `config.py` | all env settings (Redis, rate limits, LIQUIPEDIA_CONTACT, SECRET_KEY, OWNER_STEAM_ID, OPENDOTA_API_KEY, PUBLIC_URL) |
 | `routes/__init__.py` | `ApiBlueprint` (/api prefix, `bp.error_response`), `register_routes` |
 | `opendota.py` | the only OpenDota HTTP: `get_json`, retries, limiter, user/site API keys (`use_api_key`) |
 | `rate_limit.py` | `RateLimiter` (Redis, shared by all processes), `DailyLimitReached`, `report_waits` |
@@ -46,12 +46,12 @@ Update this file in the same PR when a feature, module, cache key, table, job or
 | `models.py` | shared pydantic models (new ones go here) |
 | `helpers.py` | `Errors` registry, `api_error`, explorer SQL builder |
 | `schemas.py` | marshmallow schemas, some derived from pydantic |
-| frontend `api.ts`, `types.ts`, `format.ts` | fetch helpers, hand-written API shapes, `cell-pos`/`cell-neg` classes |
+| frontend `api.ts`, `types.ts`, `format.ts` | fetch helpers (throw `ApiError` with `code`/`details`), hand-written API shapes, `cell-pos`/`cell-neg` classes |
 
 ## Redis (db 0 = Celery; db 1 = everything else)
-`progress:<task>` 1h, `progress-updates:<task>` pubsub, `results:<task>` 1h, `opendota:matches:<acc>:<days>` 1h, `opendota:rank:<acc>` 1d, `opendota:profile:<acc>` 1d, `opendota:player_heroes:<acc>:<days>` 1d, `opendota:short_lineup:<match>` 1d, `opendota:hero_stats:v2` 2h, `opendota:patches` 7d, `liquipedia:matches` 30min, `bookmaker:pari:dota2` 5min, `steam:nonce:<n>` 10min, `job:<name>` status, `job:<name>:lock` 30min, `ratelimit:<name>:next|lock|day:YYYY-MM-DD`.
+`progress:<task>` 1h, `progress-updates:<task>` pubsub, `results:<task>` 1h, `opendota:matches:<acc>:<days>` 1h, `opendota:rank:<acc>` 1d, `opendota:profile:<acc>` 1d, `opendota:player_heroes:<acc>:<days>` 1d, `opendota:short_lineup:<match>` 1d, `opendota:hero_stats:v2` 2h, `opendota:patches` 7d, `liquipedia:matches` 3h, `liquipedia:blocked` 15min, `bookmaker:pari:dota2` 5min, `steam:nonce:<n>` 10min, `job:<name>` status, `job:<name>:lock` 30min, `ratelimit:<name>:next|lock|day:YYYY-MM-DD`.
 
-Jobs: pro_players 24h, heroes 7d, teams 24h (`?full=true`), hero_meta 1h, matches 10min.
+Jobs: pro_players 24h, heroes 7d, teams 24h (`?full=true`), hero_meta 1h, matches 1h (+ icon downloads).
 
 ## SQLite (`instance/`)
 - `d2ba.sqlite` cache, deletable with its -wal/-shm (`backend/migrations/`): pro_players, teams, team_matches (+team_matches_sync), match_players, heroes, sync_state.
@@ -64,5 +64,5 @@ Jobs: pro_players 24h, heroes 7d, teams 24h (`?full=true`), hero_meta 1h, matche
 
 ## Tests
 - pytest `conftest.py` autouse: resets the app singleton, patches roster/rating/team-meta loaders, startup jobs, retry sleep and limiter (each except its own test file); `no_real_http` fails any real request. Fixtures `app` (both DBs migrated), `client`.
-- Mock HTTP at `backend.<module>.get_json` or `backend.opendota.requests.get`; Celery at `backend.routes.statistics.players_statistics_task`; Redis via `patch("backend.cache.redis_client")`; patch a dependency in the module that imports it.
+- Mock HTTP at `backend.<module>.get_json`, `backend.opendota.requests.get` or `backend.matches.SESSION.get` (Liquipedia); Celery at `backend.routes.statistics.players_statistics_task`; Redis via `patch("backend.cache.redis_client")`; patch a dependency in the module that imports it.
 - vitest next to each file, fixtures in `src/test/`; App tests leak polling intervals, so use unique task ids when counting fetches; assert a changed label's full text.

@@ -11,6 +11,7 @@ from marshmallow import Schema, ValidationError, fields, validate, validates_sch
 from pydantic import BaseModel
 
 # Import Pydantic models for auto-generation (imported here to avoid circular imports later)
+from backend.liquipedia_contact import EMAIL_RE
 from backend.meta import MetaParams
 from backend.models import Player, StatsResponse, TeamStats
 from backend.stats import ApiError
@@ -436,6 +437,39 @@ class JobRunQuerySchema(Schema):
     )
 
 
+class LiquipediaContactSchema(Schema):
+    """Contact sent to Liquipedia in the User-Agent, and where it comes from."""
+
+    class Meta:
+        """Keep fields in declaration order."""
+
+        ordered = True
+
+    source = fields.Str(
+        required=True,
+        validate=validate.OneOf(["env", "email", "none"]),
+        metadata={"description": "env (LIQUIPEDIA_CONTACT), email (saved here for a local installation) or none"},
+    )
+    contact = fields.Str(
+        required=True,
+        allow_none=True,
+        metadata={"description": "Email or Steam profile URL; null when none, or for anyone but the app's owner"},
+    )
+    editable = fields.Bool(
+        required=True, metadata={"description": "Whether this browser may save an email (not while the env var is set)"}
+    )
+
+
+class LiquipediaContactBodySchema(Schema):
+    """Body of PUT /settings/liquipedia-contact."""
+
+    email = fields.Str(
+        required=True,
+        validate=[validate.Length(max=254), validate.Regexp(EMAIL_RE, error="Not a valid email address.")],
+        metadata={"description": "Email Liquipedia can write to about the app's requests"},
+    )
+
+
 class JobSchema(Schema):
     """Status of one background cache job."""
 
@@ -835,7 +869,13 @@ class MatchTeamSchema(Schema):
 
     name = fields.Str(required=True, metadata={"description": "Team name on Liquipedia"})
     team_id = fields.Int(allow_none=True, metadata={"description": "OpenDota team ID, null if the name is not known"})
-    logo_url = fields.Str(allow_none=True, metadata={"description": "Team logo from the teams table, null if unknown"})
+    logo_url = fields.Str(
+        allow_none=True,
+        metadata={
+            "description": "Team logo from the teams table, else our copy of the Liquipedia icon "
+            "(/api/matches/icons/<name>); null if neither"
+        },
+    )
 
 
 class MatchTournamentSchema(Schema):
@@ -848,7 +888,13 @@ class MatchTournamentSchema(Schema):
 
     name = fields.Str(required=True, metadata={"description": "Tournament name, with the stage but no day"})
     url = fields.Str(allow_none=True, metadata={"description": "Tournament page on Liquipedia, null if not linked"})
-    icon = fields.Str(allow_none=True, metadata={"description": "Tournament icon on Liquipedia, null if none"})
+    icon = fields.Str(
+        allow_none=True,
+        metadata={
+            "description": "Our copy of the Liquipedia tournament icon (/api/matches/icons/<name>), "
+            "null until downloaded"
+        },
+    )
 
 
 class MatchSchema(Schema):
