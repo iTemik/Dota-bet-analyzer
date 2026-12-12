@@ -226,7 +226,7 @@ export interface BookmakerOdds {
 
 // GET /api/settings/liquipedia-contact: contact sent to Liquipedia (contact is null for anyone but the owner)
 export interface LiquipediaContact {
-  source: 'env' | 'email' | 'steam' | 'none'
+  source: 'env' | 'email' | 'none'
   contact: string | null
   editable: boolean
 }

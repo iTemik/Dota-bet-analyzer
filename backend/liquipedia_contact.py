@@ -3,9 +3,11 @@
 Sources, first found wins:
 1. `env`: the LIQUIPEDIA_CONTACT environment variable
 2. `email`: the email saved from the Data status details (instance/liquipedia_contact.txt, never in git)
-3. `steam`: the Steam profile URL of OWNER_STEAM_ID, else of the first Steam account that signed in (a placeholder:
-   Liquipedia cannot write to it)
-4. `none`: no contact; Liquipedia may block the app's requests
+3. `none`: no contact; Liquipedia may block the app's requests
+
+The email form is for local installations, where each person runs the app and is the one Liquipedia should reach.
+TODO(online launch): on a public site the contact is the site operator's, so set LIQUIPEDIA_CONTACT on the server
+and drop or hide the per-install email form and its warning sign (visitors must not be asked for it).
 """
 
 import os
@@ -16,10 +18,8 @@ from flask import current_app
 
 from backend.auth import current_user, owner_steam_id
 from backend.config import Config
-from backend.db import get_user_db
 
 CONTACT_FILE = "liquipedia_contact.txt"
-STEAM_PROFILE_URL = "https://steamcommunity.com/profiles/{}"
 EMAIL_RE = re.compile(r"^[^@\s;()]+@[^@\s;()]+\.[^@\s;()]+$")  # no ; ( ) so it cannot break the User-Agent
 
 
@@ -51,33 +51,17 @@ def save_email(email: Optional[str]) -> None:
         f.write(email)
 
 
-def _steam_id() -> Optional[int]:
-    """OWNER_STEAM_ID, else the first Steam account that signed in, else None."""
-    owner = owner_steam_id()
-    if owner is not None:
-        return owner
-    row = (
-        get_user_db()
-        .execute("SELECT steam_id FROM users WHERE steam_id IS NOT NULL ORDER BY created_at, user_id LIMIT 1")
-        .fetchone()
-    )
-    return int(row[0]) if row is not None else None
-
-
 def contact_status() -> dict[str, Any]:
     """Where the contact comes from and its value.
 
     Returns:
-        source (env, email, steam or none) and contact (None for none)
+        source (env, email or none) and contact (None for none)
     """
     if Config.LIQUIPEDIA_CONTACT:
         return {"source": "env", "contact": Config.LIQUIPEDIA_CONTACT}
     email = saved_email()
     if email:
         return {"source": "email", "contact": email}
-    steam_id = _steam_id()
-    if steam_id is not None:
-        return {"source": "steam", "contact": STEAM_PROFILE_URL.format(steam_id)}
     return {"source": "none", "contact": None}
 
 

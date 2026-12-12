@@ -400,7 +400,7 @@ def test_user_agent_names_project_and_contact(app):
                 assert user_agent().endswith(f" ({PROJECT_URL}; a@b.cc)")
 
 
-@pytest.mark.parametrize(("source", "warns"), [("none", True), ("steam", True), ("email", False), ("env", False)])
+@pytest.mark.parametrize(("source", "warns"), [("none", True), ("email", False), ("env", False)])
 def test_warns_without_contact_email(source, warns):
     with (
         patch("backend.matches.contact_status", return_value={"source": source, "contact": None}),

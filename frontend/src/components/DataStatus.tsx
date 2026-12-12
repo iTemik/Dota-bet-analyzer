@@ -18,23 +18,16 @@ const nextRunText = (job: JobStatus): string => {
 
 const CONTACT_URL = '/api/settings/liquipedia-contact'
 
-// Tooltip of the warning sign; no sign once an email (saved here or LIQUIPEDIA_CONTACT) is sent
-const contactWarning = (contact: LiquipediaContact | null): string | null => {
-  if (!contact) return null
-  if (contact.source === 'none') {
-    return (
-      'Gathering data from Liquipedia requires a contact: their API terms ask for one in every request, and ' +
-      'without it the app risks being blocked. Set your email in Details.'
-    )
-  }
-  if (contact.source === 'steam') {
-    return (
-      'Your Steam profile is sent to Liquipedia as a placeholder contact. Set your email in Details so ' +
-      'Liquipedia can reach you instead of blocking the app.'
-    )
-  }
-  return null
-}
+// Tooltip of the warning sign; no sign once an email (saved here or LIQUIPEDIA_CONTACT) is sent.
+// TODO(online launch): only local installations need this; the public site sends its operator's contact
+// (LIQUIPEDIA_CONTACT on the server), so drop the sign and the form there
+const CONTACT_WARNING =
+  'Gathering data from Liquipedia requires a contact: their API terms ask for one in every request, and without ' +
+  'it the app risks being blocked. Set your email in Details. Needed only for a local installation: an online ' +
+  'version will send its own contact.'
+
+const contactWarning = (contact: LiquipediaContact | null): string | null =>
+  contact?.source === 'none' ? CONTACT_WARNING : null
 
 /** Details row: the contact sent to Liquipedia and a form to save or remove the email. */
 function ContactForm({ contact, onChange }: { contact: LiquipediaContact; onChange: (c: LiquipediaContact) => void }) {
@@ -55,7 +48,6 @@ function ContactForm({ contact, onChange }: { contact: LiquipediaContact; onChan
   let current: string
   if (contact.source === 'env') current = `${contact.contact ?? 'Set'} (LIQUIPEDIA_CONTACT)`
   else if (contact.source === 'email') current = contact.contact ?? 'Email set'
-  else if (contact.source === 'steam') current = `${contact.contact ?? 'Steam profile'} (placeholder)`
   else current = 'None'
 
   return (

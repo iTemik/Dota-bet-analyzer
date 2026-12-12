@@ -109,8 +109,8 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   (instance/liquipedia_icons, at most 30 per run); `GET /matches/icons/<name>` serves them, so browsers never load
   images from liquipedia.net. A team or tournament icon is null until it is downloaded
 - Requests send `User-Agent: DotaBetAnalyzer/<version> (<repo URL>; <contact>)`, as Liquipedia's terms ask. Contact:
-  `LIQUIPEDIA_CONTACT` env, else the email saved in Data status Details (instance/liquipedia_contact.txt), else the
-  Steam profile of `OWNER_STEAM_ID` or the first Steam account that signed in (placeholder), else none
+  `LIQUIPEDIA_CONTACT` env, else the email saved in Data status Details (instance/liquipedia_contact.txt), else none.
+  The email form is for local installations; an online version sets the operator's contact on the server (TODO)
 - Liquipedia's "Rate Limited" block page (403/429): `GET /matches` answers 429 `LIQUIPEDIA_BLOCKED` with how to unblock
   (their CAPTCHA, in a browser on the same network) and an "Open Liquipedia to unblock" link; no Liquipedia request
   is sent for 15 minutes after a block
@@ -121,8 +121,8 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   a failed job in red with Retry, and "OpenDota today: 340 / 1800" with a bar; Details lists the jobs with Run
 - `GET /jobs`, `GET /jobs/stream` (JSON lines on change), `POST /jobs/<name>/run` (409 when queued or running;
   `?full=true` for `teams`). See [architecture](architecture.md#cache-jobs)
-- "⚠ Liquipedia" sign with a tooltip while Liquipedia gets no contact email (none, or a Steam profile placeholder);
-  Details has the contact form: `GET|PUT|DELETE /settings/liquipedia-contact` (`source` env/email/steam/none,
+- "⚠ Liquipedia" sign with a tooltip while Liquipedia gets no contact email;
+  Details has the contact form: `GET|PUT|DELETE /settings/liquipedia-contact` (`source` env/email/none,
   `contact` shown to the owner only, `editable`: not with the env var, only the owner when `OWNER_STEAM_ID` is set)
 
 ### Steam sign-in (`/auth`, optional)

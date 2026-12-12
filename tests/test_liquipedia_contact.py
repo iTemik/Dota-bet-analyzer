@@ -42,13 +42,10 @@ def test_sources_in_order(app):
     with app.app_context():
         assert contact_status() == {"source": "none", "contact": None}
 
-        add_steam_user(app, OTHER, 200)
+        # A Steam account is never used as the contact
         add_steam_user(app, OWNER, 300)
-        # The first Steam account that signed in, while no owner is set
-        steam = {"source": "steam", "contact": f"https://steamcommunity.com/profiles/{OTHER}"}
-        assert contact_status() == steam
         app.config["OWNER_STEAM_ID"] = str(OWNER)
-        assert contact_status()["contact"] == f"https://steamcommunity.com/profiles/{OWNER}"
+        assert contact_status() == {"source": "none", "contact": None}
 
         save_email("me@example.com")
         assert contact_status() == {"source": "email", "contact": "me@example.com"}
@@ -99,7 +96,7 @@ def test_only_the_owner_sees_and_edits_it(client, app):
     other_id = add_steam_user(app, OTHER, 200)
 
     # Signed out or another account: the contact is hidden and cannot be changed
-    assert client.get(URL).get_json() == {"source": "steam", "contact": None, "editable": False}
+    assert client.get(URL).get_json() == {"source": "none", "contact": None, "editable": False}
     sign_in_as(client, other_id)
     assert client.delete(URL).status_code == 403
     assert client.put(URL, json={"email": "me@example.com"}).status_code == 403

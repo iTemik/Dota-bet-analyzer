@@ -447,11 +447,8 @@ class LiquipediaContactSchema(Schema):
 
     source = fields.Str(
         required=True,
-        validate=validate.OneOf(["env", "email", "steam", "none"]),
-        metadata={
-            "description": "env (LIQUIPEDIA_CONTACT), email (saved here), steam (owner's Steam profile as a "
-            "placeholder) or none"
-        },
+        validate=validate.OneOf(["env", "email", "none"]),
+        metadata={"description": "env (LIQUIPEDIA_CONTACT), email (saved here for a local installation) or none"},
     )
     contact = fields.Str(
         required=True,

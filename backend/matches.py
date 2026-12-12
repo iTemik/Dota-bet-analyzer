@@ -245,7 +245,7 @@ def parse_matches(html: str) -> list[dict[str, Any]]:
 def user_agent() -> str:
     """User-Agent of every Liquipedia request: project, version, repository and the contact when there is one.
 
-    The contact comes from backend.liquipedia_contact (env, saved email, Steam profile); outside an app context
+    The contact comes from backend.liquipedia_contact (env or saved email); outside an app context
     only the env var is read.
     """
     if has_app_context():
@@ -269,7 +269,7 @@ def warn_if_no_contact() -> None:
     Needs an app context (reads the saved email and the users table).
     """
     source = contact_status()["source"]
-    if source in ("none", "steam"):
+    if source == "none":
         logger.warning(
             "No Liquipedia contact email: Liquipedia asks for a contact in the User-Agent of API requests and may "
             "block requests without one. Set it in Data status > Details or with the LIQUIPEDIA_CONTACT env var."

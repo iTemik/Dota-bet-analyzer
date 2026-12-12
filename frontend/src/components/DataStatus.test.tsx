@@ -191,25 +191,14 @@ describe('DataStatus', () => {
     expect(sign).toHaveTextContent('⚠ Liquipedia')
     expect(sign.title).toBe(
       'Gathering data from Liquipedia requires a contact: their API terms ask for one in every request, and ' +
-        'without it the app risks being blocked. Set your email in Details.'
+        'without it the app risks being blocked. Set your email in Details. Needed only for a local installation: ' +
+        'an online version will send its own contact.'
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Details' }))
     const form = screen.getByRole('form', { name: 'Liquipedia contact' })
     expect(within(form).getByText(/Liquipedia contact: None/)).toBeInTheDocument()
     expect(within(form).getByLabelText('Liquipedia contact warning')).toBeInTheDocument()
-  })
-
-  it('warns with another tooltip when the Steam profile is the placeholder', async () => {
-    const profile = 'https://steamcommunity.com/profiles/76561198000000001'
-    mockFetch([status(idleJobs())], undefined, contactOf('steam', profile))
-    render(<DataStatus />)
-    expect((await screen.findByTestId('contact-warning')).title).toBe(
-      'Your Steam profile is sent to Liquipedia as a placeholder contact. Set your email in Details so ' +
-        'Liquipedia can reach you instead of blocking the app.'
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.getByText(`Liquipedia contact: ${profile} (placeholder)`)).toBeInTheDocument()
   })
 
   it('saves an email in the details and drops the warning', async () => {
