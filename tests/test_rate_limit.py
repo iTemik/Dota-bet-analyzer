@@ -187,18 +187,26 @@ def test_redis_down_lets_requests_through(clock):
     assert clock.sleeps == []
 
 
-def test_liquipedia_fetch_waits_for_its_limiter():
-    from backend.matches import LIQUIPEDIA_LIMITER, fetch_matches_from_liquipedia
+def test_liquipedia_fetch_waits_for_its_limiters():
+    """A parse waits for the parse limiter (1 per 30 s) and the limiter of every Liquipedia request (1 per 2 s)."""
+    from backend.matches import (
+        LIQUIPEDIA_LIMITER,
+        LIQUIPEDIA_REQUEST_LIMITER,
+        fetch_matches_from_liquipedia,
+    )
 
     assert (LIQUIPEDIA_LIMITER.limit, LIQUIPEDIA_LIMITER.window) == (1, 30)
+    assert (LIQUIPEDIA_REQUEST_LIMITER.limit, LIQUIPEDIA_REQUEST_LIMITER.window) == (1, 2)
     resp = MagicMock(status_code=200)
     resp.json.return_value = {"parse": {"text": ""}}
     with (
         patch.object(LIQUIPEDIA_LIMITER, "acquire") as acquire,
-        patch("backend.matches.requests.get", return_value=resp),
+        patch.object(LIQUIPEDIA_REQUEST_LIMITER, "acquire") as acquire_request,
+        patch("backend.matches.SESSION.get", return_value=resp),
     ):
         assert fetch_matches_from_liquipedia() == []
     acquire.assert_called_once_with(background=False)
+    acquire_request.assert_called_once_with(background=False)
 
 
 def test_used_today_counts_every_request_of_the_day(clock):

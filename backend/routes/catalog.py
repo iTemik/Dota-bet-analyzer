@@ -3,14 +3,20 @@
 import os
 import time
 
-from flask import Response, current_app, jsonify
+from flask import Response, current_app, jsonify, send_from_directory
 
 from backend import __version__
 from backend.helpers import Errors, api_error
 from backend.heroes import list_heroes
 from backend.jobs import queue_job_if_due
 from backend.logging_config import setup_logging
-from backend.matches import get_matches
+from backend.matches import (
+    ICON_NAME_RE,
+    UNBLOCK_URL,
+    get_matches,
+    icons_dir,
+    is_blocked,
+)
 from backend.meta import MetaParams, get_meta
 from backend.routes import ApiBlueprint
 from backend.schemas import (
@@ -116,21 +122,50 @@ def get_hero_meta(args: dict) -> tuple[Response, int]:
 @bp.route("/matches", methods=["GET"])
 @bp.response(200, MatchesSchema)
 @bp.error_response(503, Errors.FAILED_TO_FETCH_MATCHES, "Liquipedia could not be reached or its page could not be read")
+@bp.error_response(
+    429,
+    Errors.LIQUIPEDIA_BLOCKED,
+    "Liquipedia blocked this IP address; `message` says how to unblock it",
+    unblock_url=UNBLOCK_URL,
+)
 @bp.error_response(500, Errors.UNEXPECTED_ERROR, "Database error")
 def list_matches() -> tuple[Response, int]:
     """Upcoming (soonest first) and recently finished (newest first) pro series from Liquipedia.
 
-    One Liquipedia request at most every 10 minutes (cached in Redis). Teams are matched by
-    name to the teams table for their OpenDota ID and logo; an obsolete teams list is updated in the background.
+    The `matches` job refreshes the Liquipedia page every hour (cached in Redis) and downloads its icons.
+    Teams are matched by name to the teams table for their OpenDota ID and logo; an obsolete teams list is updated in
+    the background.
     """
     _sync_teams_if_obsolete()
     try:
         return jsonify(get_matches()), 200
     except ConnectionError as e:
+        if is_blocked():  # also when the block was cached as an error a moment ago
+            return api_error(429, Errors.LIQUIPEDIA_BLOCKED, unblock_url=UNBLOCK_URL)
         return api_error(503, Errors.FAILED_TO_FETCH_MATCHES, e)
     except Exception as e:
         logger.error(f"Error listing matches: {e}")
         return api_error(500, Errors.UNEXPECTED_ERROR, e)
+
+
+@bp.route("/matches/icons/<string:name>", methods=["GET"])
+@bp.response(200, content_type="image/png", description="The icon image (PNG, JPEG, GIF or WebP)")
+@bp.error_response(404, Errors.ICON_NOT_FOUND, "Unknown icon name or not downloaded yet", name="abc.png")
+def get_match_icon(name: str) -> Response | tuple[Response, int]:
+    """A team or tournament icon from the Liquipedia matches page, downloaded once by the `matches` job.
+
+    The matches lists link these instead of liquipedia.net, so browsers never load images from Liquipedia.
+
+    Args:
+        name: Icon file name as given in GET /api/matches (hash + extension)
+
+    Returns:
+        The image, cached by the browser for a week
+    """
+    folder = icons_dir()
+    if not ICON_NAME_RE.match(name) or not os.path.isfile(os.path.join(folder, name)):
+        return api_error(404, Errors.ICON_NOT_FOUND, name=name)
+    return send_from_directory(folder, name, max_age=7 * 86400)
 
 
 @bp.route("/teams/search", methods=["GET"])

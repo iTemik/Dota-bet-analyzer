@@ -1,4 +1,6 @@
+import logging
 import os
+import sqlite3
 import threading
 from pathlib import Path
 
@@ -223,6 +225,13 @@ def _init_extensions(app):
 
     # Queue the due cache jobs on the background worker; not in tests
     if app.config.get("TESTING") is not True:
+        from .matches import warn_if_no_contact
+
+        try:
+            with app.app_context():
+                warn_if_no_contact()
+        except sqlite3.Error as e:
+            logging.getLogger(__name__).warning(f"Could not read the Liquipedia contact: {e}")
         from .jobs import queue_due_jobs_on_startup
 
         queue_due_jobs_on_startup(app)
