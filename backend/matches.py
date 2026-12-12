@@ -1,17 +1,23 @@
 """Upcoming and recently finished pro series from Liquipedia, for the main page.
 
 OpenDota has no schedule, so both lists come from one Liquipedia MediaWiki API request (`action=parse` of the Dota 2
-matches page). Liquipedia allows one parse request per 30 seconds, so the parsed series are cached in Redis for
-CACHE_TTL; the `matches` cache job (backend.jobs) refreshes them every 10 minutes. Teams are matched by name to
-the d2ba.sqlite `teams` table for their OpenDota id and logo (no request).
+matches page). Liquipedia allows one parse request per 30 seconds and one request of any kind per 2 seconds, so the
+parsed series are cached in Redis for CACHE_TTL; the `matches` cache job (backend.jobs) refreshes them every 30
+minutes and then downloads the team and tournament icons the page shows (instance/liquipedia_icons, kept), so
+browsers never load images from liquipedia.net. Teams are matched by name to the d2ba.sqlite `teams` table for their
+OpenDota id and logo (no request).
 """
 
+import hashlib
+import os
 import re
 import time
 from html.parser import HTMLParser
 from typing import Any, ClassVar, Optional
+from urllib.parse import urlparse
 
 import requests
+from flask import current_app
 
 from backend import __version__
 from backend.cache import cache_set, cached_json
@@ -24,14 +30,26 @@ logger = setup_logging(__name__)
 
 LIQUIPEDIA_API = "https://liquipedia.net/dota2/api.php"
 MATCHES_PAGE = "Liquipedia:Matches"
-# Liquipedia asks for a custom User-Agent that names the project and blocks generic ones; no link or contact sent
-USER_AGENT = f"DotaBetAnalyzer/{__version__}"
+# Liquipedia's terms ask for a User-Agent that names the project and gives a contact: the repository, plus the
+# contact of whoever runs this copy of the app (LIQUIPEDIA_CONTACT, see warn_if_no_contact)
+PROJECT_URL = "https://github.com/iTemik/Dota-bet-analyzer"
 LIQUIPEDIA_LIMITER = RateLimiter("liquipedia", 1, Config.LIQUIPEDIA_RATE_WINDOW)  # their terms: 1 parse per 30 s
+# Their terms: at most one request of any kind per 2 seconds (parse requests and icon downloads)
+LIQUIPEDIA_REQUEST_LIMITER = RateLimiter("liquipedia_requests", 1, 2)
+# One HTTP client for every Liquipedia request, as their terms ask (keeps the connection between icon downloads)
+SESSION = requests.Session()
 CACHE_KEY = "liquipedia:matches"
-CACHE_TTL = 30 * 60  # seconds; longer than the 10-minute `matches` cache job, which refreshes it before it expires
+CACHE_TTL = 2 * 3600  # seconds; longer than the 30-minute `matches` cache job, which refreshes it before it expires
 ERROR_CACHE_TTL = 60  # a failed request is not repeated sooner, to stay inside Liquipedia's limits
 
 LIQUIPEDIA_HOST = "https://liquipedia.net"  # team icon paths on the page are relative to it
+ICONS_DIR = "liquipedia_icons"  # under the instance folder; downloaded once, never expire
+ICON_ROUTE = "/api/matches/icons/"
+ICON_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}  # no SVG: it could run scripts when opened directly
+ICON_NAME_RE = re.compile(r"^[0-9a-f]{20}\.(png|jpg|jpeg|gif|webp)$")
+MAX_ICON_BYTES = 512 * 1024
+MAX_ICON_DOWNLOADS = 30  # per job run (about a minute at one request per 2 s); the rest come in the next run
+STOP_STATUSES = {403, 429}  # Liquipedia is limiting or blocking us: no more requests in this run
 # Match ticker markup (Nov 2026): one `match-ticker-card` per series; the header holds the timer and
 # "Playoffs - Bo3", each of the two `opponent` blocks holds the team (`block-team`: name link and icon) and then
 # a plain div with its map score ("2", "FF", "W"; empty before the series)
@@ -209,6 +227,29 @@ def parse_matches(html: str) -> list[dict[str, Any]]:
     return [m for m in matches if m is not None]
 
 
+def user_agent() -> str:
+    """User-Agent of every Liquipedia request: project, version, repository and LIQUIPEDIA_CONTACT when set."""
+    contact = Config.LIQUIPEDIA_CONTACT
+    return (
+        f"DotaBetAnalyzer/{__version__} ({PROJECT_URL}; {contact})"
+        if contact
+        else f"DotaBetAnalyzer/{__version__} ({PROJECT_URL})"
+    )
+
+
+def _headers() -> dict[str, str]:
+    return {"User-Agent": user_agent(), "Accept-Encoding": "gzip"}
+
+
+def warn_if_no_contact() -> None:
+    """Log a warning when LIQUIPEDIA_CONTACT is not set (Liquipedia's terms ask for a contact in the User-Agent)."""
+    if not Config.LIQUIPEDIA_CONTACT:
+        logger.warning(
+            "LIQUIPEDIA_CONTACT is not set: Liquipedia asks for a contact (e.g. an email) in the User-Agent of API "
+            "requests and may block requests without one. Set the LIQUIPEDIA_CONTACT environment variable."
+        )
+
+
 def fetch_matches_from_liquipedia(background: bool = False) -> list[dict[str, Any]]:
     """Fetch and parse the Liquipedia matches page (one request, after the shared Liquipedia limiter allows it).
 
@@ -223,10 +264,10 @@ def fetch_matches_from_liquipedia(background: bool = False) -> list[dict[str, An
         ValueError: If the answer has no page HTML
     """
     params = {"action": "parse", "page": MATCHES_PAGE, "prop": "text", "format": "json", "formatversion": "2"}
-    headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"}
     LIQUIPEDIA_LIMITER.acquire(background=background)
+    LIQUIPEDIA_REQUEST_LIMITER.acquire(background=background)
     try:
-        resp = requests.get(LIQUIPEDIA_API, params=params, headers=headers, timeout=30)
+        resp = SESSION.get(LIQUIPEDIA_API, params=params, headers=_headers(), timeout=30)
     except requests.RequestException as e:
         raise ConnectionError(f"Failed to reach Liquipedia: {e}") from e
     if resp.status_code != 200:
@@ -255,6 +296,80 @@ def refresh_matches(background: bool = False) -> list[dict[str, Any]]:
     matches = fetch_matches_from_liquipedia(background)
     cache_set(CACHE_KEY, CACHE_TTL, {"matches": matches})
     return matches
+
+
+def icon_name(url: Optional[str]) -> Optional[str]:
+    """File name of a downloaded Liquipedia icon (hash of its URL + extension), None for other hosts or types."""
+    if not url or not url.startswith(f"{LIQUIPEDIA_HOST}/"):
+        return None
+    extension = os.path.splitext(urlparse(url).path)[1].lower()
+    if extension not in ICON_EXTENSIONS:
+        return None
+    return f"{hashlib.sha256(url.encode()).hexdigest()[:20]}{extension}"
+
+
+def icons_dir() -> str:
+    """Folder of the downloaded icons (instance/liquipedia_icons)."""
+    return os.path.join(current_app.instance_path, ICONS_DIR)
+
+
+def local_icon(url: Optional[str]) -> Optional[str]:
+    """Our URL of a Liquipedia icon once it is downloaded, else None (browsers never load liquipedia.net images)."""
+    name = icon_name(url)
+    return f"{ICON_ROUTE}{name}" if name and os.path.isfile(os.path.join(icons_dir(), name)) else None
+
+
+def _icons_to_download(matches: list[dict[str, Any]]) -> list[str]:
+    """Icon URLs the matches lists show: tournaments and teams without an OpenDota logo, not downloaded yet."""
+    matcher = TeamMatcher()
+    urls: list[str] = []
+    for match in matches:
+        for key in ("team1", "team2"):
+            if not matcher.find(match[key], None)["logo_url"]:
+                urls.append(match.get(f"{key}_icon") or "")
+        urls.append((match.get("tournament") or {}).get("icon") or "")
+    folder = icons_dir()
+    wanted = dict.fromkeys(u for u in urls if icon_name(u))  # unique, in page order
+    return [u for u in wanted if not os.path.isfile(os.path.join(folder, icon_name(u) or ""))]
+
+
+def download_icons(matches: list[dict[str, Any]], background: bool = True) -> int:
+    """Download the icons the matches lists need and do not have yet, one request per 2 seconds at most.
+
+    At most MAX_ICON_DOWNLOADS per call; stops at the first 403/429 (Liquipedia is limiting us). A failed icon is
+    asked again in the next run.
+
+    Args:
+        matches: Series as returned by parse_matches
+        background: True for the cache job: page loads waiting for the limiter go first
+
+    Returns:
+        Number of icons saved
+    """
+    folder = icons_dir()
+    os.makedirs(folder, exist_ok=True)
+    saved = 0
+    for url in _icons_to_download(matches)[:MAX_ICON_DOWNLOADS]:
+        LIQUIPEDIA_REQUEST_LIMITER.acquire(background=background)
+        try:
+            resp = SESSION.get(url, headers=_headers(), timeout=30)
+        except requests.RequestException as e:
+            logger.warning(f"Liquipedia icon not downloaded: {e}")
+            continue
+        if resp.status_code in STOP_STATUSES:
+            logger.warning(f"HTTP {resp.status_code} from Liquipedia: icon downloads stopped until the next run")
+            break
+        content = resp.content
+        image = resp.headers.get("Content-Type", "").startswith("image/")
+        if resp.status_code != 200 or not image or len(content) > MAX_ICON_BYTES:
+            logger.warning(f"Liquipedia icon not saved: HTTP {resp.status_code}, {len(content)} bytes")
+            continue
+        path = os.path.join(folder, icon_name(url) or "")
+        with open(f"{path}.tmp", "wb") as f:
+            f.write(content)
+        os.replace(f"{path}.tmp", path)  # a page load never sees half a file
+        saved += 1
+    return saved
 
 
 def _cached_matches() -> list[dict[str, Any]]:
@@ -306,7 +421,7 @@ class TeamMatcher:
 
         Args:
             name: Team name on Liquipedia
-            icon: Liquipedia icon URL, the logo when the teams table has none
+            icon: Liquipedia icon URL: when the teams table has no logo, our copy of it (None until downloaded)
 
         Returns:
             name, team_id (None when not found) and logo_url
@@ -316,7 +431,12 @@ class TeamMatcher:
         lower = name.strip().lower()
         team = self.by_name.get(lower) or self.by_key.get(normalize_team_name(name)) or self.by_tag.get(lower)
         team_id, logo_url = team if team else (None, None)
-        return {"name": name, "team_id": team_id, "logo_url": logo_url or icon}
+        return {"name": name, "team_id": team_id, "logo_url": logo_url or local_icon(icon)}
+
+
+def _tournament_entry(tournament: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Tournament for the API, with our copy of its icon (None until downloaded)."""
+    return {**tournament, "icon": local_icon(tournament.get("icon"))} if tournament else None
 
 
 def get_matches(now: Optional[int] = None) -> dict[str, list[dict[str, Any]]]:
@@ -349,7 +469,7 @@ def get_matches(now: Optional[int] = None) -> dict[str, list[dict[str, Any]]]:
             "team1": teams[match["team1"]],
             "team2": teams[match["team2"]],
             # .get: series cached by an older version have no tournament
-            "tournament": match.get("tournament"),
+            "tournament": _tournament_entry(match.get("tournament")),
         }
         if with_score:
             result["score1"] = match["score1"]

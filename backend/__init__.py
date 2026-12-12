@@ -223,6 +223,9 @@ def _init_extensions(app):
 
     # Queue the due cache jobs on the background worker; not in tests
     if app.config.get("TESTING") is not True:
+        from .matches import warn_if_no_contact
+
+        warn_if_no_contact()
         from .jobs import queue_due_jobs_on_startup
 
         queue_due_jobs_on_startup(app)

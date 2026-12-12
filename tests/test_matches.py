@@ -1,6 +1,7 @@
 """Tests for the Liquipedia matches list (backend.matches) and GET /api/matches."""
 
 import json
+import os
 import sqlite3
 from unittest.mock import MagicMock, patch
 
@@ -11,10 +12,17 @@ from backend.matches import (
     CACHE_KEY,
     CACHE_TTL,
     ERROR_CACHE_TTL,
+    ICONS_DIR,
+    MAX_ICON_DOWNLOADS,
+    PROJECT_URL,
     TeamMatcher,
+    download_icons,
+    icon_name,
     normalize_team_name,
     parse_matches,
     refresh_matches,
+    user_agent,
+    warn_if_no_contact,
 )
 
 NOW = 1_800_000_000
@@ -107,9 +115,13 @@ def icon(short: str) -> str:
     return f"https://liquipedia.net/img/{short}.png"
 
 
-def league(stage: str = "") -> dict:
-    """Parsed tournament: the day suffix is dropped, a stage like "Playoffs" kept, the dark mode icon taken."""
-    return {"name": f"{LEAGUE}{stage}", "url": f"{LEAGUE_URL}#Day", "icon": icon("league-darkmode")}
+def league(stage: str = "", api_icon: bool = False) -> dict:
+    """Parsed tournament: the day suffix is dropped, a stage like "Playoffs" kept, the dark mode icon taken.
+
+    With api_icon, as GET /api/matches gives it before the icon is downloaded: no icon.
+    """
+    url = None if api_icon else icon("league-darkmode")
+    return {"name": f"{LEAGUE}{stage}", "url": f"{LEAGUE_URL}#Day", "icon": url}
 
 
 def test_parse_matches():
@@ -179,7 +191,8 @@ def test_team_matcher_prefers_exact_name_then_latest_team(app):
         matcher = TeamMatcher()
         assert matcher.find("LEGION (stack)", None)["team_id"] == 1
         assert matcher.find("legion", None)["team_id"] == 1
-        assert matcher.find("TL", "https://lp/tl.png") == {"name": "TL", "team_id": 3, "logo_url": "https://lp/tl.png"}
+        # No logo in the table and the Liquipedia icon not downloaded: no logo
+        assert matcher.find("TL", icon("TL")) == {"name": "TL", "team_id": 3, "logo_url": None}
         assert matcher.find("Unknown", None) == {"name": "Unknown", "team_id": None, "logo_url": None}
         assert matcher.find("TBD", "https://lp/x.png")["team_id"] is None
 
@@ -231,7 +244,7 @@ def liquipedia_response(html: str, status: int = 200) -> MagicMock:
 
 def get_matches(client, response):
     with (
-        patch("backend.matches.requests.get", return_value=response) as get,
+        patch("backend.matches.SESSION.get", return_value=response) as get,
         patch("backend.matches.time.time", return_value=NOW),
     ):
         return client.get("/api/matches"), get
@@ -242,15 +255,27 @@ def test_lists_upcoming_and_finished(client, fake_redis, known_teams):
 
     assert response.status_code == 200
     alpha = {"name": "Team Alpha", "team_id": 11, "logo_url": "https://logo/alpha.png"}
-    # No logo in the teams table, or not in it at all: the Liquipedia icon
-    beta = {"name": "Beta Squad", "team_id": 22, "logo_url": icon("BETA")}
+    # No logo in the teams table, or not in it at all: our copy of the Liquipedia icon, none before it is downloaded
+    beta = {"name": "Beta Squad", "team_id": 22, "logo_url": None}
     gamma = {"name": "Gamma", "team_id": 33, "logo_url": "https://logo/gamma.png"}
-    delta = {"name": "Delta", "team_id": None, "logo_url": icon("DEL")}
+    delta = {"name": "Delta", "team_id": None, "logo_url": None}
     tbd = {"name": "TBD", "team_id": None, "logo_url": None}
     assert response.get_json() == {
         "upcoming": [
-            {"start_time": NOW + 3600, "best_of": 5, "team1": gamma, "team2": alpha, "tournament": league()},
-            {"start_time": NOW + 7200, "best_of": 3, "team1": alpha, "team2": beta, "tournament": league()},
+            {
+                "start_time": NOW + 3600,
+                "best_of": 5,
+                "team1": gamma,
+                "team2": alpha,
+                "tournament": league(api_icon=True),
+            },
+            {
+                "start_time": NOW + 7200,
+                "best_of": 3,
+                "team1": alpha,
+                "team2": beta,
+                "tournament": league(api_icon=True),
+            },
             {"start_time": NOW + 9000, "best_of": None, "team1": tbd, "team2": tbd, "tournament": None},
         ],
         "finished": [
@@ -259,7 +284,7 @@ def test_lists_upcoming_and_finished(client, fake_redis, known_teams):
                 "best_of": 3,
                 "team1": beta,
                 "team2": delta,
-                "tournament": league(),
+                "tournament": league(api_icon=True),
                 "score1": 2,
                 "score2": 1,
             },
@@ -268,7 +293,7 @@ def test_lists_upcoming_and_finished(client, fake_redis, known_teams):
                 "best_of": 3,
                 "team1": gamma,
                 "team2": alpha,
-                "tournament": league(),
+                "tournament": league(api_icon=True),
                 "score1": 0,
                 "score2": 2,
             },
@@ -277,7 +302,7 @@ def test_lists_upcoming_and_finished(client, fake_redis, known_teams):
                 "best_of": None,
                 "team1": delta,
                 "team2": gamma,
-                "tournament": league(" - Playoffs"),
+                "tournament": league(" - Playoffs", api_icon=True),
                 "score1": None,
                 "score2": None,
             },
@@ -285,8 +310,8 @@ def test_lists_upcoming_and_finished(client, fake_redis, known_teams):
     }
     assert get.call_count == 1
     assert get.call_args.kwargs["params"]["page"] == "Liquipedia:Matches"
-    assert get.call_args.kwargs["headers"]["User-Agent"].startswith("DotaBetAnalyzer/")
-    assert "github" not in get.call_args.kwargs["headers"]["User-Agent"]
+    assert get.call_args.kwargs["headers"]["User-Agent"] == user_agent()
+    assert get.call_args.kwargs["headers"]["Accept-Encoding"] == "gzip"
 
 
 def test_second_call_uses_cache(client, fake_redis, known_teams):
@@ -310,7 +335,7 @@ def test_liquipedia_error_returns_503_and_is_cached(client, fake_redis):
 
 
 def test_network_error_returns_503(client, fake_redis):
-    with patch("backend.matches.requests.get", side_effect=requests.ConnectionError("down")):
+    with patch("backend.matches.SESSION.get", side_effect=requests.ConnectionError("down")):
         response = client.get("/api/matches")
 
     assert response.status_code == 503
@@ -350,10 +375,113 @@ def test_series_cached_without_tournament(client, fake_redis):
 
 def test_refresh_matches_caches_a_background_fetch(fake_redis):
     with (
-        patch("backend.matches.requests.get", return_value=liquipedia_response(PAGE)),
+        patch("backend.matches.SESSION.get", return_value=liquipedia_response(PAGE)),
         patch("backend.matches.LIQUIPEDIA_LIMITER.acquire") as acquire,
     ):
         matches = refresh_matches(background=True)
     assert matches == parse_matches(PAGE)
     acquire.assert_called_once_with(background=True)
     assert fake_redis.ttls[CACHE_KEY] == CACHE_TTL
+
+
+def test_user_agent_names_project_and_contact():
+    with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", "me@example.com"):
+        assert user_agent().endswith(f" ({PROJECT_URL}; me@example.com)")
+    with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", ""):
+        assert user_agent().startswith("DotaBetAnalyzer/")
+        assert user_agent().endswith(f" ({PROJECT_URL})")
+
+
+def test_warns_without_contact():
+    with patch("backend.matches.Config.LIQUIPEDIA_CONTACT", ""), patch("backend.matches.logger") as logger:
+        warn_if_no_contact()
+    assert "LIQUIPEDIA_CONTACT" in logger.warning.call_args.args[0]
+    with (
+        patch("backend.matches.Config.LIQUIPEDIA_CONTACT", "me@example.com"),
+        patch("backend.matches.logger") as logger,
+    ):
+        warn_if_no_contact()
+    logger.warning.assert_not_called()
+
+
+def test_icon_name_only_for_liquipedia_images():
+    assert icon_name(icon("BETA")) == icon_name(icon("BETA"))
+    assert icon_name(icon("BETA")).endswith(".png")
+    assert icon_name(icon("BETA")) != icon_name(icon("DEL"))
+    assert icon_name("https://example.com/img/x.png") is None
+    assert icon_name("https://liquipedia.net/img/x.svg") is None
+    assert icon_name(None) is None
+
+
+def image_response(status: int = 200, content_type: str = "image/png", content: bytes = b"png") -> MagicMock:
+    return MagicMock(status_code=status, headers={"Content-Type": content_type}, content=content)
+
+
+def test_download_icons_saves_missing_ones_once(app, known_teams):
+    """Teams with an OpenDota logo and TBD need no icon; the league's dark icon is one file for every series."""
+    with (
+        app.app_context(),
+        patch("backend.matches.SESSION.get", return_value=image_response()) as get,
+        patch("backend.matches.LIQUIPEDIA_REQUEST_LIMITER.acquire") as acquire,
+    ):
+        assert download_icons(parse_matches(PAGE)) == 3
+        assert download_icons(parse_matches(PAGE)) == 0
+
+    assert [c.args[0] for c in get.call_args_list] == [icon("BETA"), icon("league-darkmode"), icon("DEL")]
+    assert get.call_args.kwargs["headers"]["User-Agent"] == user_agent()
+    assert acquire.call_count == 3
+    acquire.assert_called_with(background=True)
+    saved = sorted(os.listdir(os.path.join(app.instance_path, ICONS_DIR)))
+    assert saved == sorted(icon_name(icon(s)) for s in ("BETA", "league-darkmode", "DEL"))
+
+
+def test_download_icons_stops_on_429_and_skips_bad_answers(app, known_teams):
+    answers = [image_response(content_type="text/html"), image_response(status=429)]
+    with (
+        app.app_context(),
+        patch("backend.matches.SESSION.get", side_effect=answers) as get,
+        patch("backend.matches.LIQUIPEDIA_REQUEST_LIMITER.acquire"),
+    ):
+        assert download_icons(parse_matches(PAGE)) == 0
+
+    assert get.call_count == 2  # the third icon is not asked for after the 429
+    assert os.listdir(os.path.join(app.instance_path, ICONS_DIR)) == []
+
+
+def test_download_icons_caps_one_run(app):
+    many = [{"team1": f"T{i}", "team2": "TBD", "team1_icon": icon(f"T{i}"), "team2_icon": None} for i in range(40)]
+    with (
+        app.app_context(),
+        patch("backend.matches.SESSION.get", return_value=image_response()) as get,
+        patch("backend.matches.LIQUIPEDIA_REQUEST_LIMITER.acquire"),
+    ):
+        assert download_icons(many) == MAX_ICON_DOWNLOADS
+    assert get.call_count == MAX_ICON_DOWNLOADS
+
+
+def test_downloaded_icons_are_served_by_us(client, app, fake_redis, known_teams):
+    folder = os.path.join(app.instance_path, ICONS_DIR)
+    os.makedirs(folder)
+    for short in ("BETA", "league-darkmode"):
+        with open(os.path.join(folder, icon_name(icon(short))), "wb") as f:
+            f.write(b"png")
+
+    response, _ = get_matches(client, liquipedia_response(PAGE))
+
+    upcoming = response.get_json()["upcoming"]
+    beta_url = f"/api/matches/icons/{icon_name(icon('BETA'))}"
+    assert upcoming[1]["team2"]["logo_url"] == beta_url
+    assert upcoming[1]["tournament"]["icon"] == f"/api/matches/icons/{icon_name(icon('league-darkmode'))}"
+    assert response.get_json()["finished"][0]["team2"]["logo_url"] is None  # Delta's icon not downloaded
+    image = client.get(beta_url)
+    assert image.status_code == 200
+    assert image.data == b"png"
+    assert image.mimetype == "image/png"
+
+
+@pytest.mark.parametrize("name", ["0123456789abcdef0123.png", "0123456789abcdef0123.svg", "d2ba.sqlite"])
+def test_unknown_icon_returns_404(client, name):
+    response = client.get(f"/api/matches/icons/{name}")
+
+    assert response.status_code == 404
+    assert response.get_json()["code"] == "ICON_NOT_FOUND"

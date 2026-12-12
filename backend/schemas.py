@@ -835,7 +835,13 @@ class MatchTeamSchema(Schema):
 
     name = fields.Str(required=True, metadata={"description": "Team name on Liquipedia"})
     team_id = fields.Int(allow_none=True, metadata={"description": "OpenDota team ID, null if the name is not known"})
-    logo_url = fields.Str(allow_none=True, metadata={"description": "Team logo from the teams table, null if unknown"})
+    logo_url = fields.Str(
+        allow_none=True,
+        metadata={
+            "description": "Team logo from the teams table, else our copy of the Liquipedia icon "
+            "(/api/matches/icons/<name>); null if neither"
+        },
+    )
 
 
 class MatchTournamentSchema(Schema):
@@ -848,7 +854,13 @@ class MatchTournamentSchema(Schema):
 
     name = fields.Str(required=True, metadata={"description": "Tournament name, with the stage but no day"})
     url = fields.Str(allow_none=True, metadata={"description": "Tournament page on Liquipedia, null if not linked"})
-    icon = fields.Str(allow_none=True, metadata={"description": "Tournament icon on Liquipedia, null if none"})
+    icon = fields.Str(
+        allow_none=True,
+        metadata={
+            "description": "Our copy of the Liquipedia tournament icon (/api/matches/icons/<name>), "
+            "null until downloaded"
+        },
+    )
 
 
 class MatchSchema(Schema):

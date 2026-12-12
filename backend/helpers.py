@@ -48,6 +48,7 @@ class Errors:
     INVALID_TEAM_NAME = ErrorDefinition("INVALID_TEAM_NAME", "Invalid team name format")
     INVALID_TEAM_ID = ErrorDefinition("INVALID_TEAM_ID", "Team ID must be a non-negative integer")
     JOB_FULL_NOT_SUPPORTED = ErrorDefinition("JOB_FULL_NOT_SUPPORTED", "This job has no full run")
+    ICON_NOT_FOUND = ErrorDefinition("ICON_NOT_FOUND", "Icon not found")
     JOB_NOT_FOUND = ErrorDefinition("JOB_NOT_FOUND", "Job not found")
     JOB_RUNNING = ErrorDefinition("JOB_RUNNING", "Job is already queued or running")
     MISSING_TEAMS = ErrorDefinition("MISSING_TEAMS", "No teams provided")

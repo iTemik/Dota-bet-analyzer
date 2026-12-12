@@ -157,12 +157,15 @@ def _run_hero_meta() -> str:
     return f"Cached stats of {len(heroes)} heroes"
 
 
-# One Liquipedia parse (their limit: 1 per 30 s); upcoming and finished series of the main page
-@job("matches", "Matches", stale_after=10 * 60)
+# One Liquipedia parse (their limit: 1 per 30 s); upcoming and finished series of the main page, then the icons
+# they show that are not downloaded yet (1 request per 2 s)
+@job("matches", "Matches", stale_after=30 * 60)
 def _run_matches() -> str:
-    from backend.matches import refresh_matches
+    from backend.matches import download_icons, refresh_matches
 
-    return f"Cached {len(refresh_matches(background=True))} series"
+    matches = refresh_matches(background=True)
+    icons = download_icons(matches, background=True)
+    return f"Cached {len(matches)} series" + (f", {icons} new icons" if icons else "")
 
 
 def get_job(name: str) -> Job:

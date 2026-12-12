@@ -231,7 +231,7 @@ export interface MatchTeam {
   logo_url: string | null
 }
 
-// GET /api/matches: tournament of a series (url and icon are Liquipedia links, null when missing)
+// GET /api/matches: tournament of a series (url is a Liquipedia link; icon is served by our backend; null when missing)
 export interface MatchTournament {
   name: string
   url: string | null

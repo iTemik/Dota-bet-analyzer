@@ -117,6 +117,7 @@ def no_rate_limit_wait(request):
     with (
         patch("backend.opendota.OPENDOTA_LIMITER.acquire") as mock_opendota,
         patch("backend.matches.LIQUIPEDIA_LIMITER.acquire"),
+        patch("backend.matches.LIQUIPEDIA_REQUEST_LIMITER.acquire"),
     ):
         yield mock_opendota
 

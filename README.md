@@ -67,6 +67,10 @@ npm run dev
 Next times: `docker start redis-dota`, then `npm run dev`. It applies DB migrations and starts the backend, Celery
 workers and frontend; Ctrl+C stops all. Open **http://localhost:5173** (backend: http://localhost:5000).
 
+Liquipedia's API terms ask for a contact in each request, so set `LIQUIPEDIA_CONTACT` to your email once (the app
+warns at startup without it): PowerShell `setx LIQUIPEDIA_CONTACT "you@example.com"` (new terminal after), bash
+`export LIQUIPEDIA_CONTACT="you@example.com"` in `~/.bashrc`. Don't put it in the committed `.env`.
+
 ### Common commands
 
 | Task | Command |
