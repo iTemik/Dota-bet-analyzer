@@ -17,6 +17,7 @@ from backend.jobs import (
 )
 from backend.liquipedia_contact import contact_for_browser, save_email
 from backend.logging_config import setup_logging
+from backend.matches import clear_block
 from backend.routes import ApiBlueprint
 from backend.routes.statistics import STREAM_MAX_RUNTIME
 from backend.schemas import (
@@ -116,7 +117,8 @@ def run_job_now(args: dict, name: str) -> tuple[Response, int]:
     """Queue a background cache job now, even when its data is not stale.
 
     The job runs on the background worker; GET /api/jobs shows its progress. `full=true` (teams only) fetches every
-    OpenDota /teams page (~22 requests) instead of the 2-request incremental update.
+    OpenDota /teams page (~22 requests) instead of the 2-request incremental update. A manual `matches` run ends the
+    15-minute pause after a Liquipedia block (the user unblocked it with their CAPTCHA).
     """
     try:
         job = get_job(name)
@@ -124,6 +126,8 @@ def run_job_now(args: dict, name: str) -> tuple[Response, int]:
         return api_error(404, Errors.JOB_NOT_FOUND, name=name)
     if args["full"] and job.run_full is None:
         return api_error(400, Errors.JOB_FULL_NOT_SUPPORTED, name=name)
+    if name == "matches":
+        clear_block()
     try:
         return jsonify(queue_job(name, full=args["full"])), 202
     except JobRunningError:
@@ -136,7 +140,7 @@ def run_job_now(args: dict, name: str) -> tuple[Response, int]:
 @bp.response(200, LiquipediaContactSchema)
 @bp.error_response(500, Errors.UNEXPECTED_ERROR, "Database error")
 def get_liquipedia_contact() -> tuple[Response, int]:
-    """Contact sent to Liquipedia in the User-Agent: env var, saved email, Steam profile placeholder or none.
+    """Contact sent to Liquipedia in the User-Agent: env var, saved email or none.
 
     Liquipedia's API terms ask for a contact; the Data status line warns while there is no email.
     """

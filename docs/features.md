@@ -113,7 +113,7 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   The email form is for local installations; an online version sets the operator's contact on the server (TODO)
 - Liquipedia's "Rate Limited" block page (403/429): `GET /matches` answers 429 `LIQUIPEDIA_BLOCKED` with how to unblock
   (their CAPTCHA, in a browser on the same network) and an "Open Liquipedia to unblock" link; no Liquipedia request
-  is sent for 15 minutes after a block
+  is sent for 15 minutes after a block, unless the user presses Refresh matches (or Retry) after the CAPTCHA
 - Teams are matched by name (ignoring case, punctuation, "(stack)", "Esports") to the teams table for ID and logo
 
 ### Data status (`/jobs`)

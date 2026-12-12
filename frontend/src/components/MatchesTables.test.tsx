@@ -136,7 +136,9 @@ describe('MatchesTables', () => {
 
     const link = await screen.findByRole('link', { name: 'Open Liquipedia to unblock' })
     expect(link).toHaveAttribute('href', 'https://liquipedia.net/dota2/Main_Page')
-    expect(link.parentElement).toHaveTextContent(`Matches: ${message} Open Liquipedia to unblock`)
+    expect(link.parentElement).toHaveTextContent('Open Liquipedia to unblock, then press Refresh matches.')
+    expect(screen.getByText(`Matches: ${message}`)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh matches' })).toBeInTheDocument()
   })
 
   it('shows no unblock link for other errors', async () => {
@@ -213,6 +215,30 @@ describe('MatchesTables', () => {
       await vi.advanceTimersByTimeAsync(2000)
       expect(await screen.findByText('HTTP 503 from Liquipedia')).toHaveClass('data-status-failed')
       expect(screen.getByRole('heading', { name: 'Upcoming Matches' })).toBeInTheDocument()
+    })
+
+    it('shows a failed refresh in the error box, not twice', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const blocked = 'Liquipedia has temporarily blocked this IP address.'
+      const json = (data: unknown, status = 200) =>
+        Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(data) })
+      globalThis.fetch = vi.fn((url: string) => {
+        if (url === '/api/matches') {
+          const details = { unblock_url: 'https://liquipedia.net/dota2/Main_Page' }
+          return json({ code: 'LIQUIPEDIA_BLOCKED', message: blocked, details }, 429)
+        }
+        if (url === '/api/jobs/matches/run') return json({ name: 'matches', state: 'queued' }, 202)
+        return json([{ name: 'matches', state: 'failed', last_error: 'Still blocked' }])
+      }) as unknown as typeof fetch
+      render(<MatchesTables onSelect={vi.fn()} />)
+      await screen.findByText(`Matches: ${blocked}`)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh matches' }))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(await screen.findByText('Matches: Still blocked')).toBeInTheDocument()
+      expect(screen.queryByText(`Matches: ${blocked}`)).not.toBeInTheDocument()
+      expect(screen.getAllByText(/Still blocked/)).toHaveLength(1)
+      expect(screen.getByRole('link', { name: 'Open Liquipedia to unblock' })).toBeInTheDocument()
     })
 
     it('offers the button under an error too', async () => {

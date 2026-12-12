@@ -54,6 +54,18 @@ def cache_set(key: str, ttl: int, value: Any) -> None:
         logger.warning(f"Cache write failed for {key}: {e}")
 
 
+def cache_delete(*keys: str) -> None:
+    """Remove keys; Redis errors are logged, not raised.
+
+    Args:
+        *keys: Redis keys
+    """
+    try:
+        redis_client.delete(*keys)
+    except Exception as e:
+        logger.warning(f"Cache delete failed for {keys}: {e}")
+
+
 def _cached_error(value: Any) -> Optional[str]:
     """The message of a cached failure (a dict with only an "error" key), else None."""
     if isinstance(value, dict) and set(value) == {"error"}:
