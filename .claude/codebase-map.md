@@ -27,7 +27,7 @@ Update this file in the same PR when a feature, module, cache key, table, job or
 | Head-to-head | `head_to_head.py` (cached team matches, 0-1 calls) | `HeadToHeadTable` | GET /predictions/<id>/head-to-head |
 | Bookmaker odds | `bookmakers.py` (`find_odds`) | `PredictionPanel` button, `ScorePanel` value rows | GET /odds/pari |
 | Heroes, Meta tab | `heroes.py`, `meta.py`, `routes/catalog.py` | `MetaTab`, `meta.ts` | /heroes, /heroes/meta, `#meta` |
-| Matches | `matches.py` (Liquipedia parse, icons served from instance/, block page → 15 min pause, `TeamMatcher`), `liquipedia_contact.py` (User-Agent contact) | `MatchesTables` (Refresh matches button), `seriesTable`, `series.ts` | GET /matches, /matches/icons/<name> |
+| Matches | `matches.py` (Liquipedia parse, icons served from instance/, block page → 15 min pause, ended by a manual matches run, `TeamMatcher`), `liquipedia_contact.py` (User-Agent contact) | `MatchesTables` (Refresh matches button), `seriesTable`, `series.ts` | GET /matches, /matches/icons/<name> |
 | Team search | `pro_players.py`, `teams_sync.py` | `TeamAutocomplete`, `useTeamInput.ts` | GET /teams/search |
 | Data status, jobs | `jobs.py`, `celery_app.py` (beat 60 s), `routes/jobs.py` | `DataStatus` (+ Liquipedia contact form), `dataStatus.ts` | /jobs, /jobs/stream, POST /jobs/<name>/run, /settings/liquipedia-contact |
 | Steam sign-in, own key | `auth.py`, `steam.py`, `key_vault.py`, `routes/auth.py` | `auth.ts`, `AccountMenu`, `GuestNote` | /auth/*, /account/opendota-key |

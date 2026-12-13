@@ -124,20 +124,21 @@ function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
       setError(null)
       setLoads((n) => n + 1)
     } catch (err) {
-      setRefreshError(err instanceof Error ? err.message : `Could not refresh matches: ${err}`)
+      const message = err instanceof Error ? err.message : `Could not refresh matches: ${err}`
+      // Under the error box the new error replaces the old one, so the same text never shows twice
+      if (error) setError({ ...error, message })
+      else setRefreshError(message)
     } finally {
       setRefreshing(false)
     }
   }
 
-  // Manual refresh: Liquipedia allows one page read per 30 s, the app reads it on its own every hour
-  const refreshBar = (
-    <div className="matches-refresh">
-      <button type="button" className="data-status-button" disabled={refreshing} onClick={() => void refresh()}>
-        {refreshing ? 'Refreshing matches...' : 'Refresh matches'}
-      </button>
-      {refreshError && <span className="data-status-failed">{refreshError}</span>}
-    </div>
+  // Manual refresh: Liquipedia allows one page read per 30 s, the app reads it on its own every hour.
+  // After a block it also ends the app's 15-minute pause (the user has done the CAPTCHA)
+  const refreshButton = (
+    <button type="button" className="data-status-button" disabled={refreshing} onClick={() => void refresh()}>
+      {refreshing ? 'Refreshing matches...' : 'Refresh matches'}
+    </button>
   )
 
   useEffect(() => {
@@ -158,20 +159,18 @@ function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
 
   if (error) {
     return (
-      <>
-        <div className="error-message">
-          Matches: {error.message}
-          {error.unblockUrl && (
-            <>
-              {' '}
-              <a href={error.unblockUrl} target="_blank" rel="noreferrer">
-                Open Liquipedia to unblock
-              </a>
-            </>
-          )}
-        </div>
-        {refreshBar}
-      </>
+      <div className="error-message matches-error">
+        <p>Matches: {error.message}</p>
+        {error.unblockUrl && (
+          <p>
+            <a href={error.unblockUrl} target="_blank" rel="noreferrer">
+              Open Liquipedia to unblock
+            </a>
+            , then press Refresh matches.
+          </p>
+        )}
+        {refreshButton}
+      </div>
     )
   }
   if (!data) return <p>Loading matches...</p>
@@ -180,7 +179,10 @@ function MatchesTables({ onSelect, finishedOnly = false }: MatchesTablesProps) {
 
   return (
     <div className="matches-section">
-      {refreshBar}
+      <div className="matches-refresh">
+        {refreshError && <span className="data-status-failed">{refreshError}</span>}
+        {refreshButton}
+      </div>
       {!finishedOnly && (
         <>
           <h2>Upcoming Matches</h2>

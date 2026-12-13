@@ -48,8 +48,9 @@ class FakeRedis:
         self.data[key] = value
         return True
 
-    def delete(self, key: str) -> None:
-        self.data.pop(key, None)
+    def delete(self, *keys: str) -> None:
+        for key in keys:
+            self.data.pop(key, None)
 
 
 @pytest.fixture(autouse=True)
@@ -322,6 +323,22 @@ def test_run_endpoint_queues_job(client, mock_apply_async):
     assert rv.status_code == 202
     assert rv.get_json()["state"] == QUEUED
     mock_apply_async.assert_called_once()
+
+
+def test_manual_matches_run_ends_the_liquipedia_pause(client, mock_apply_async, fake_redis):
+    """Refresh matches / Retry: the user unblocked Liquipedia, so the 15-minute pause and the cached error go."""
+    from backend.matches import BLOCKED_KEY, CACHE_KEY
+
+    fake_redis.data[BLOCKED_KEY] = '{"status": 429}'
+    fake_redis.data[CACHE_KEY] = '{"error": "blocked"}'
+    rv = client.post("/api/jobs/matches/run")
+    assert rv.status_code == 202
+    assert BLOCKED_KEY not in fake_redis.data
+    assert CACHE_KEY not in fake_redis.data
+
+    fake_redis.data[CACHE_KEY] = '{"matches": []}'  # not blocked: the cached series stay
+    client.post("/api/jobs/heroes/run")
+    assert CACHE_KEY in fake_redis.data
 
 
 def test_run_endpoint_errors(client, mock_apply_async):

@@ -615,6 +615,17 @@ pre {
   font-size: 0.85rem;
 }
 
+.matches-refresh .data-status-button,
+.matches-error .data-status-button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Matches error box: message, unblock link and the Refresh matches button, one per line */
+.matches-error p {
+  margin: 0 0 0.5rem;
+}
+
 /* Liquipedia gets no contact email: sign in the Data line and the Details contact form */
 .data-contact-warn {
   color: var(--gold);

@@ -20,7 +20,7 @@ import requests
 from flask import current_app, has_app_context
 
 from backend import __version__
-from backend.cache import cache_get, cache_set, cached_json
+from backend.cache import cache_delete, cache_get, cache_set, cached_json
 from backend.config import Config
 from backend.db import get_cache_db
 from backend.helpers import Errors
@@ -274,6 +274,16 @@ def warn_if_no_contact() -> None:
             "No Liquipedia contact email: Liquipedia asks for a contact in the User-Agent of API requests and may "
             "block requests without one. Set it in Data status > Details or with the LIQUIPEDIA_CONTACT env var."
         )
+
+
+def clear_block() -> None:
+    """End the pause after a block (and the cached error), when the user says they unblocked Liquipedia.
+
+    Called by a manual run of the `matches` job (Refresh matches, Retry); a run while still blocked costs one request
+    and starts a new pause.
+    """
+    if is_blocked():
+        cache_delete(BLOCKED_KEY, CACHE_KEY)
 
 
 def is_blocked() -> bool:
