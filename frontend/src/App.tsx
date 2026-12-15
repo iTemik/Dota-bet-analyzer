@@ -23,13 +23,15 @@ import { SCORE_RULES, useScoreSettings } from './scoreRules'
 import { type ProgressData, ProgressStreamError, followProgress } from './progress'
 import type { Match, MatchesSummary, Statistics, StatisticsResult, TeamData } from './types'
 import { useTeamInput } from './useTeamInput'
+import { type ComparePair, compareHash, compareKey, parseCompareHash } from './urlState'
 import { VERSION } from './version'
 import trollFace from './assets/trollface.png'
 
 // Roster and match history window, sent to /api/statistics as `days` (same default as the backend)
 const STATS_DAYS = 20
 
-// Page tabs, kept in the URL hash so a refresh stays on the tab ("#predictions/12" is the Predictions tab too)
+// Page tabs, kept in the URL hash so a refresh stays on the tab ("#predictions/12" is the Predictions tab too,
+// "#compare?team1=..." the Compare tab with a comparison, see urlState.ts)
 type Tab = 'compare' | 'meta' | 'predictions' | 'weights'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'compare', label: 'Compare' },
@@ -74,6 +76,8 @@ function App() {
   const predictionId = predictionIdFromHash(hash)
   const pollAbortRef = useRef<AbortController | null>(null)
   const currentSearchIdRef = useRef<number>(0)
+  const shownKeyRef = useRef('') // compareKey of the comparison on screen ('' for none)
+  const [compareLink, setCompareLink] = useState('#compare') // Compare tab link: back to the comparison on screen
 
   useEffect(() => {
     // The backend may still be starting (it syncs pro players on startup), so retry for a while
@@ -110,12 +114,6 @@ function App() {
     }
   }, [])
 
-  useEffect(() => {
-    const onHashChange = () => setHash(window.location.hash)
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
-
   // Close open progress streams when the page goes away
   useEffect(() => () => pollAbortRef.current?.abort(), [])
 
@@ -131,18 +129,44 @@ function App() {
     stopPolling()
   }
 
-  // `params` overrides the inputs' query params (a clicked match fills the inputs, but their state updates later)
+  // Empty inputs and no results (Back to a Compare tab with no comparison)
+  const clearComparison = () => {
+    currentSearchIdRef.current += 1
+    stopPolling()
+    shownKeyRef.current = ''
+    setCompareLink('#compare')
+    team1.fill({ name: '', team_id: null })
+    team2.fill({ name: '', team_id: null })
+    setLoading(false)
+    setError(null)
+    setStatistics(null)
+    setSummaryData(null)
+    setProgress(null)
+  }
+
   // A clicked upcoming match: fill both inputs, check them and scroll up to the results
   const checkMatch = (match: Match) => {
     if (loading) return
-    handleCheck([team1.fill(match.team1), team2.fill(match.team2)])
+    handleCheck([match.team1, match.team2])
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleCheck = async (params?: [[string, string], [string, string]]) => {
-    if (!params && (!team1.value.trim() || !team2.value.trim())) {
+  // `pair` fills the inputs and is checked as given (their state updates later); `push` adds a browser history entry
+  const handleCheck = async (pair?: ComparePair, push = true) => {
+    if (!pair && (!team1.value.trim() || !team2.value.trim())) {
       setError('Please enter both team names')
       return
+    }
+    const checked: ComparePair = pair ?? [team1.current(), team2.current()]
+    const params = [team1.fill(checked[0]), team2.fill(checked[1])]
+
+    // One history entry per comparison, so Back returns to the previous one (or to the empty Compare tab)
+    const newHash = compareHash(checked)
+    shownKeyRef.current = newHash
+    setCompareLink(newHash)
+    if (push && compareKey(window.location.hash) !== newHash) {
+      window.history.pushState(null, '', newHash) // fires no hashchange, so the hash state is set here
+      setHash(newHash)
     }
 
     // Increment search ID to mark this as a new search
@@ -158,7 +182,7 @@ function App() {
     setProgress(null)
 
     try {
-      const [param1, param2] = params ?? [team1.queryParam(), team2.queryParam()]
+      const [param1, param2] = params
       const query = new URLSearchParams()
       query.append(...param1)
       query.append(...param2)
@@ -254,6 +278,33 @@ function App() {
     }
   }
 
+  // Back, Forward, a refresh or a shared link: show the comparison in the hash, or clear it for a bare "#compare"
+  const syncCompareFromHash = (newHash: string) => {
+    if (tabFromHash(newHash) !== 'compare') return
+    const key = compareKey(newHash)
+    if (key === shownKeyRef.current) return
+    const pair = parseCompareHash(newHash)
+    if (pair) {
+      handleCheck(pair, false)
+    } else {
+      clearComparison()
+    }
+  }
+  const syncRef = useRef(syncCompareFromHash)
+  useEffect(() => {
+    syncRef.current = syncCompareFromHash // the listener below calls the latest render's version
+  })
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setHash(window.location.hash)
+      syncRef.current(window.location.hash)
+    }
+    syncRef.current(window.location.hash)
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
   // Leaderboard rank per account, from the team's task results (only the players the task fetched)
   const getPlayerRanks = (team: TeamData | undefined): PlayerRanks => {
     const results = (team?.task_id && summaryData?.[team.task_id]?.results) || []
@@ -300,7 +351,7 @@ function App() {
           {TABS.map((t) => (
             <a
               key={t.id}
-              href={`#${t.id}`}
+              href={t.id === 'compare' ? compareLink : `#${t.id}`}
               className={`tab ${tab === t.id ? 'active' : ''}`}
               aria-current={tab === t.id ? 'page' : undefined}
             >

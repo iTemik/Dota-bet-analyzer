@@ -35,6 +35,8 @@ const fetchMock = (): FetchMock => globalThis.fetch as unknown as FetchMock
 describe('App Component', () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        // A comparison left in the hash by an earlier test would be checked again on render
+        window.history.replaceState(null, '', window.location.pathname)
             // Setup default fetch mock that handles all routes
             ; fetchMock().mockImplementation((url: string) => {
                 if (url === '/api/matches') return Promise.resolve(createMockResponse({ upcoming: [], finished: [] }))
@@ -1940,6 +1942,96 @@ describe('App Component', () => {
             expect(screen.getByPlaceholderText(/Enter first team name/i)).toHaveValue('Aurora')
             expect(screen.getByPlaceholderText(/Enter second team name/i)).toHaveValue('New Squad')
 
+        })
+    })
+
+    describe('Browser history', () => {
+        const statisticsCalls = () =>
+            fetchMock().mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/statistics'))
+        const comparisonShown = () => screen.queryByRole('heading', { name: 'Team Comparison' })
+
+        /** Type both teams and press Check Statistics. */
+        const check = async (team1: string, team2: string) => {
+            const [input1, input2] = [/Enter first team name/i, /Enter second team name/i].map((p) => screen.getByPlaceholderText(p))
+            await userEvent.clear(input1)
+            await userEvent.type(input1, team1)
+            await userEvent.clear(input2)
+            await userEvent.type(input2, team2)
+            await userEvent.click(screen.getByRole('button', { name: /Check Statistics/i }))
+        }
+
+        it('adds a history entry per comparison and keeps the teams in the hash', async () => {
+            render(<App />)
+            const before = window.history.length
+            await check('Team A', 'Team B')
+
+            expect(window.location.hash).toBe('#compare?team1=Team+A&team2=Team+B')
+            expect(window.history.length).toBe(before + 1)
+            expect(await screen.findByRole('heading', { name: 'Team Comparison' })).toBeVisible()
+            expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '#compare?team1=Team+A&team2=Team+B')
+        })
+
+        it('does not add history entries while typing', async () => {
+            render(<App />)
+            const before = window.history.length
+            await userEvent.type(screen.getByPlaceholderText(/Enter first team name/i), 'Team A')
+            expect(window.history.length).toBe(before)
+            expect(window.location.hash).toBe('')
+        })
+
+        it('clears the comparison on Back to the empty Compare tab', async () => {
+            render(<App />)
+            await check('Team A', 'Team B')
+            expect(await screen.findByRole('heading', { name: 'Team Comparison' })).toBeVisible()
+
+            act(() => window.history.back())
+
+            await waitFor(() => expect(comparisonShown()).not.toBeInTheDocument())
+            expect(screen.getByPlaceholderText(/Enter first team name/i)).toHaveValue('')
+            expect(screen.getByPlaceholderText(/Enter second team name/i)).toHaveValue('')
+            expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute('href', '#compare')
+        })
+
+        it('checks the previous comparison again on Back', async () => {
+            render(<App />)
+            await check('Team A', 'Team B')
+            await check('Team C', 'Team D')
+            await waitFor(() => expect(window.location.hash).toBe('#compare?team1=Team+C&team2=Team+D'))
+            fetchMock().mockClear()
+
+            act(() => window.history.back())
+
+            await waitFor(() =>
+                expect(statisticsCalls()).toEqual([`/api/statistics?team=Team+A&team=Team+B&days=20${META_QUERY}`]),
+            )
+            expect(screen.getByPlaceholderText(/Enter first team name/i)).toHaveValue('Team A')
+            expect(screen.getByPlaceholderText(/Enter second team name/i)).toHaveValue('Team B')
+        })
+
+        it('checks the comparison in the hash on load, by team id when one is given', async () => {
+            window.location.hash = '#compare?team1=Aurora&team1_id=9467224&team2=New+Squad'
+            render(<App />)
+
+            await waitFor(() =>
+                expect(statisticsCalls()).toEqual([`/api/statistics?team_id=9467224&team=New+Squad&days=20${META_QUERY}`]),
+            )
+            expect(screen.getByPlaceholderText(/Enter first team name/i)).toHaveValue('Aurora')
+            expect(screen.getByPlaceholderText(/Enter second team name/i)).toHaveValue('New Squad')
+        })
+
+        it('keeps the comparison without checking again when coming Back from another tab', async () => {
+            render(<App />)
+            await check('Team A', 'Team B')
+            expect(await screen.findByRole('heading', { name: 'Team Comparison' })).toBeVisible()
+            await userEvent.click(screen.getByRole('link', { name: 'Meta' }))
+            await waitFor(() => expect(window.location.hash).toBe('#meta'))
+            fetchMock().mockClear()
+
+            act(() => window.history.back())
+
+            await waitFor(() => expect(screen.getByRole('link', { name: 'Compare' })).toHaveAttribute('aria-current', 'page'))
+            expect(comparisonShown()).toBeVisible()
+            expect(statisticsCalls()).toEqual([])
         })
     })
 })

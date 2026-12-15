@@ -47,4 +47,12 @@ describe('useTeamInput', () => {
     expect(param).toEqual(['team', 'New Team'])
     expect(result.current.queryParam()).toEqual(['team', 'New Team'])
   })
+
+  it('current gives the id only while the text matches the picked team', () => {
+    const { result } = renderHook(() => useTeamInput())
+    act(() => result.current.fill({ name: 'Aurora', team_id: 9467224 }))
+    expect(result.current.current()).toEqual({ name: 'Aurora', team_id: 9467224 })
+    act(() => result.current.onChange('Aurora Gaming'))
+    expect(result.current.current()).toEqual({ name: 'Aurora Gaming', team_id: null })
+  })
 })

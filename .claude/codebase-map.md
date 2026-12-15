@@ -19,7 +19,7 @@ Update this file in the same PR when a feature, module, cache key, table, job or
 ## Features (details: docs/features.md)
 | Feature | Backend | Frontend | Entry |
 |---|---|---|---|
-| Compare | `stats.py`, `rosters.py`, `ratings.py`, `tasks.py`, `routes/statistics.py` | `App.tsx` (`handleCheck`), `progress.ts`, `ComparisonTable`, `InsightsTable`, `roster.tsx` | GET /statistics → /stream-progress → /results, `#compare` |
+| Compare | `stats.py`, `rosters.py`, `ratings.py`, `tasks.py`, `routes/statistics.py` | `App.tsx` (`handleCheck`), `urlState.ts` (hash history), `progress.ts`, `ComparisonTable`, `InsightsTable`, `roster.tsx` | GET /statistics → /stream-progress → /results, `#compare` |
 | Player stats | `tasks.py` (`OutageGuard`), `task_store.py` | `ComparisonTable` | GET /statistics/players |
 | Team meta, hero pool | `team_meta.py` (`load_team_games` in request, `compute_team_meta` in task) | `ComparisonTable` (Hero Pool), `InsightsTable` | /statistics meta params |
 | Team score | none | `score.ts`, `scoreRules.ts` (rule lives in each row object), `ScorePanel`, `ScoreWeightsEditor`, `FavourTag` | `#weights` (localStorage `scoreSettings`) |
