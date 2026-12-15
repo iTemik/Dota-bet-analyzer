@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CompareTeam } from './urlState'
 
 interface SelectedTeam {
   team_id: number
@@ -13,6 +14,8 @@ export interface TeamInput {
   fill: (team: { name: string; team_id: number | null }) => [string, string]
   // /api/statistics query param: `team_id` if the text still matches the team picked from the list, else `team`
   queryParam: () => [string, string]
+  // The input as a compared team: `team_id` only while the text still matches the picked team
+  current: () => CompareTeam
 }
 
 /** State of one team input: typed text plus the team picked from the autocomplete list. */
@@ -35,5 +38,6 @@ export function useTeamInput(): TeamInput {
     },
     queryParam: () =>
       selected !== null && value === selected.name ? ['team_id', String(selected.team_id)] : ['team', value],
+    current: () => ({ name: value, team_id: selected !== null && value === selected.name ? selected.team_id : null }),
   }
 }

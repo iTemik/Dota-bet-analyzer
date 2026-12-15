@@ -11,6 +11,8 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
   then a Celery task for the player statistics (see below)
 - Form with team search, Enter to submit; Upcoming and Finished Matches tables below (clicking an upcoming match
   fills both teams and checks statistics)
+- Each check is a browser history entry with the teams in the URL hash (`#compare?team1=OG&team1_id=2586976&team2=…`):
+  Back returns to the previous comparison or the empty form, and a refresh or shared link checks the teams again
 - Rows empty for both teams are hidden; each row has an "i" tooltip that explains the number, its colour rules and
   why it matters (texts in each row of `ComparisonTable.tsx` and `InsightsTable.tsx`)
 - Green = better, red = worse (inverse for rank and low-rank player counts)
