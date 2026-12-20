@@ -102,6 +102,48 @@ def test_find_odds_by_normalized_name_and_tag():
     assert find_odds(series, ("Spirit", None), ("Xtreme Gaming", "XTREME"))["team2_odds"] == 6.0
 
 
+def _series(*pairs: tuple[str, str]) -> list[dict]:
+    """Bookmaker series of these team pairs, odds 2.0 and 3.0."""
+    return [
+        {
+            "team1": a,
+            "team2": b,
+            "start_time": START,
+            "tournament": "T",
+            "live": False,
+            "team1_odds": 2.0,
+            "team2_odds": 3.0,
+        }
+        for a, b in pairs
+    ]
+
+
+def test_find_odds_close_name_with_one_exact_team():
+    """A renamed team matches by prefix when the other team matches exactly, in either order, flagged fuzzy."""
+    series = _series(("Inner Circle", "Yellow Submarine"), ("Tundra", "1win"))
+    found = find_odds(series, ("Yellow Submarine", None), ("Inner Circle x Insanity", None))
+    assert (found["team1_odds"], found["team2_odds"], found["fuzzy"]) == (3.0, 2.0, True)
+    assert found["names"] == ["Yellow Submarine", "Inner Circle"]
+    assert find_odds(series, ("1w", None), ("Tundra Esports", None))["fuzzy"] is True
+
+
+def test_find_odds_exact_pair_beats_close_name():
+    """A series with both teams wins over an earlier close-name series, and is not fuzzy."""
+    series = _series(("Inner Circle", "Yellow Submarine"), ("Inner Circle x Insanity", "Yellow Submarine"))
+    found = find_odds(series, ("Inner Circle x Insanity", None), ("Yellow Submarine", None))
+    assert found["names"] == ["Inner Circle x Insanity", "Yellow Submarine"]
+    assert found["fuzzy"] is False
+
+
+def test_find_odds_close_name_needs_one_candidate():
+    """Two close-name series, or no exact team, find nothing."""
+    two = _series(("Inner Circle", "Yellow Submarine"), ("Inner", "Yellow Submarine"))
+    with pytest.raises(OddsNotFound):
+        find_odds(two, ("Inner Circle x Insanity", None), ("Yellow Submarine", None))
+    with pytest.raises(OddsNotFound):
+        find_odds(_series(("Inner Circle", "Yellow Sub")), ("Inner Circle x Insanity", None), ("Submarine", None))
+
+
 def test_find_odds_not_found_lists_series():
     """No series of the pair raises OddsNotFound with what the bookmaker has."""
     with pytest.raises(OddsNotFound) as e:
@@ -151,6 +193,7 @@ def test_odds_route_200(client):
         "tournament": "Dota 2. EPL Masters. Bo3",
         "live": False,
         "names": ["HULIGANI", "GamerLegion"],
+        "fuzzy": False,
     }
 
 

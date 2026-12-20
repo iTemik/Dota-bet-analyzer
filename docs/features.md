@@ -89,7 +89,9 @@ All endpoints are under `/api/`; request and response schemas are in Swagger UI 
 
 ### Bookmaker odds (`/odds/pari`)
 - `GET /odds/pari?team1=&team2=&tag1=&tag2=`: Pari's match-winner odds of the soonest series of the two teams, in the
-  requested order; teams match by name, normalized name or tag; a 404 lists the series Pari has
+  requested order; teams match by name, normalized name or tag; failing that, one matching team plus a close name for
+  the other (prefix or similar spelling, e.g. "Inner Circle x Insanity" / "Inner Circle") when only one series fits,
+  marked `fuzzy`; a 404 lists the series Pari has
 - "Get odds from Pari" on Log prediction fills both coefficients (still editable)
 
 ### Heroes and hero meta (`/heroes`, `/heroes/meta`, Meta tab)

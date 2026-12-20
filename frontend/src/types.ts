@@ -222,6 +222,7 @@ export interface BookmakerOdds {
   tournament: string
   live: boolean
   names: string[] // team names as the bookmaker spells them
+  fuzzy: boolean // one team only matched by a close name, so the names are worth a check
 }
 
 // GET /api/settings/liquipedia-contact: contact sent to Liquipedia (contact is null for anyone but the owner)
