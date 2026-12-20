@@ -951,6 +951,9 @@ class OddsSchema(Schema):
     tournament = fields.Str(required=True, metadata={"description": "Tournament as the bookmaker names it"})
     live = fields.Bool(required=True, metadata={"description": "The series has already started"})
     names = fields.List(fields.Str(), required=True, metadata={"description": "Team names at the bookmaker"})
+    fuzzy = fields.Bool(
+        required=True, metadata={"description": "One team only matched by a close name (check the names)"}
+    )
 
 
 class AuthUserSchema(Schema):

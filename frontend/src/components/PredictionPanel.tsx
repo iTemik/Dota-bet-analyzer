@@ -34,9 +34,10 @@ type OddsStatus = { kind: 'loading' } | { kind: 'found'; text: string } | { kind
 const oddsQuery = (teams: TeamData[]) =>
   new URLSearchParams({ team1: teams[0].team, team2: teams[1].team, tag1: teams[0].tag ?? '', tag2: teams[1].tag ?? '' })
 
-// Which series the odds came from: "Pari: A vs B, Tournament, date" (live series marked)
+// Which series the odds came from: "Pari: A vs B, Tournament, date" (live series marked); a close-name match says so
 const foundText = (bookmaker: string, odds: BookmakerOdds) =>
-  `${bookmaker}: ${odds.names.join(' vs ')}, ${odds.tournament}, ${odds.live ? 'live' : formatDateTime(odds.start_time)}`
+  `${bookmaker}${odds.fuzzy ? ' (matched by a similar name, check the teams)' : ''}: ${odds.names.join(' vs ')}, ` +
+  `${odds.tournament}, ${odds.live ? 'live' : formatDateTime(odds.start_time)}`
 
 type SaveResult = { kind: 'prediction'; id: number } | { kind: 'snapshots'; ids: number[] }
 

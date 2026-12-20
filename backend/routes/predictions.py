@@ -262,7 +262,8 @@ def get_pari_odds(args: dict) -> tuple[Response, int]:
     """Pari match-winner odds of the soonest series of two teams, for the prediction panel.
 
     One request to the Pari line at most every 5 minutes (the Dota 2 part is cached in Redis). Teams are matched
-    by name or tag in either order; a 404 lists the series Pari has, to spot a differently spelled name.
+    by name or tag in either order; failing that, one team plus a close name for the other (`fuzzy`) when only one
+    series fits. A 404 lists the series Pari has, to spot a differently spelled name.
     """
     try:
         odds = find_odds(get_pari_series(), (args["team1"], args["tag1"]), (args["team2"], args["tag2"]))

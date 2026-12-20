@@ -3,9 +3,11 @@
 Pari (pari.ru, the Fonbet platform) has no public API docs, but its page reads the whole betting line as JSON from
 its line servers without login or cookies. That answer is about 11.5 MB for all sports, so only the Dota 2 part is
 kept, in Redis for CACHE_TTL: a button press costs at most one request, like a visitor opening the page.
-Teams are found by name (exact, normalized, or the tag), in either order.
+Teams are found by name (exact, normalized, or the tag), in either order. When no series has both, a series with one
+of the teams and a close name for the other is used, if there is only one such series (renamed teams).
 """
 
+from difflib import SequenceMatcher
 from typing import Any, Optional
 
 import requests
@@ -36,6 +38,8 @@ DOTA_SEGMENT = "dota 2"  # Dota tournaments are segments named "Dota 2. <tournam
 MATCH_LEVEL = 1  # level 1 events are series; deeper levels are maps and other sub-events
 TEAM1_WIN = 921  # factor ids of the match winner market
 TEAM2_WIN = 923
+MIN_PREFIX = 2  # a name key this long or longer matches a longer key that starts with it ("1w" / "1win")
+MIN_SIMILARITY = 0.8  # difflib ratio of two name keys that counts as a close name
 
 
 class OddsNotFound(LookupError):
@@ -130,10 +134,38 @@ def _name_keys(*names: Optional[str]) -> set[str]:
     return keys
 
 
+def _close_names(keys: set[str], other: set[str]) -> bool:
+    """Whether two sets of name keys hold a close pair: one starts with the other, or they are very similar."""
+    for a in keys:
+        for b in other:
+            short, long = sorted((a, b), key=len)
+            if len(short) >= MIN_PREFIX and long.startswith(short):
+                return True
+            if SequenceMatcher(None, a, b).ratio() >= MIN_SIMILARITY:
+                return True
+    return False
+
+
+def _odds_answer(s: dict[str, Any], swapped: bool, fuzzy: bool) -> dict[str, Any]:
+    """The find_odds answer for one series, in the requested team order."""
+    return {
+        "team1_odds": s["team2_odds"] if swapped else s["team1_odds"],
+        "team2_odds": s["team1_odds"] if swapped else s["team2_odds"],
+        "start_time": s["start_time"],
+        "tournament": s["tournament"],
+        "live": s["live"],
+        "names": [s["team2"], s["team1"]] if swapped else [s["team1"], s["team2"]],
+        "fuzzy": fuzzy,
+    }
+
+
 def find_odds(
     series: list[dict[str, Any]], team1: tuple[str, Optional[str]], team2: tuple[str, Optional[str]]
 ) -> dict[str, Any]:
     """Odds of the soonest series of two teams, in the order the teams were given.
+
+    A series with both teams wins. Otherwise a series where one team matches and the other side has a close name
+    ("Inner Circle x Insanity" / "Inner Circle") is used, but only when exactly one series fits that way.
 
     Args:
         series: Bookmaker series as parse_pari_line returns them
@@ -141,26 +173,24 @@ def find_odds(
         team2: Name and tag of the second team
 
     Returns:
-        team1_odds, team2_odds, start_time, tournament, live and names (the bookmaker's spelling, in our order)
+        team1_odds, team2_odds, start_time, tournament, live, names (the bookmaker's spelling, in our order) and
+        fuzzy (one name only matched as a close name)
 
     Raises:
-        OddsNotFound: When no series has both teams
+        OddsNotFound: When no series has both teams, nor exactly one series has one team and a close name
     """
     keys1, keys2 = _name_keys(*team1), _name_keys(*team2)
+    close: list[tuple[dict[str, Any], bool]] = []
     for s in series:
         first, second = _name_keys(s["team1"]), _name_keys(s["team2"])
         if first & keys1 and second & keys2:
-            swapped = False
-        elif first & keys2 and second & keys1:
-            swapped = True
-        else:
-            continue
-        return {
-            "team1_odds": s["team2_odds"] if swapped else s["team1_odds"],
-            "team2_odds": s["team1_odds"] if swapped else s["team2_odds"],
-            "start_time": s["start_time"],
-            "tournament": s["tournament"],
-            "live": s["live"],
-            "names": [s["team2"], s["team1"]] if swapped else [s["team1"], s["team2"]],
-        }
+            return _odds_answer(s, swapped=False, fuzzy=False)
+        if first & keys2 and second & keys1:
+            return _odds_answer(s, swapped=True, fuzzy=False)
+        if (first & keys1 and _close_names(second, keys2)) or (second & keys2 and _close_names(first, keys1)):
+            close.append((s, False))
+        elif (first & keys2 and _close_names(second, keys1)) or (second & keys1 and _close_names(first, keys2)):
+            close.append((s, True))
+    if len(close) == 1:
+        return _odds_answer(*close[0], fuzzy=True)
     raise OddsNotFound([f"{s['team1']} vs {s['team2']}" for s in series])
